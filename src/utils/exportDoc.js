@@ -4,22 +4,22 @@ const buildSingleHtml = (nama, unitKerja, tanggalList) => {
     .map(
       (tgl, index) => `
     <tr>
-      <td style="padding: 3px 5px; text-align: center; border: 1pt solid black;">${index + 1}</td>
-      <td style="padding: 3px 5px; text-align: center; border: 1pt solid black;">${tgl}</td>
-      <td style="padding: 3px 5px; text-align: center; border: 1pt solid black;">Masuk & Pulang</td>
-      <td style="padding: 3px 5px; border: 1pt solid black;"></td>
+      <td style="padding: 3px 5px; text-align: center; border: 1px solid black;">${index + 1}</td>
+      <td style="padding: 3px 5px; text-align: center; border: 1px solid black;">${tgl}</td>
+      <td style="padding: 3px 5px; text-align: center; border: 1px solid black;">Masuk & Pulang</td>
+      <td style="padding: 3px 5px; border: 1px solid black;"></td>
     </tr>
   `,
     )
     .join("");
 
   return `
-    <div className="ba-item" style="page-break-inside: avoid; page-break-after: always;">
-      <h3 style="text-align: center; font-size: 13pt; font-weight: bold; margin-top: 0; margin-bottom: 12px; text-transform: uppercase;">
+    <div class="ba-page">
+      <h3 style="text-align: center; font-size: 13pt; font-weight: bold; margin-top: 0; margin-bottom: 10px; text-transform: uppercase;">
         BERITA ACARA ABSENSI BERMASALAH
       </h3>
       
-      <p style="text-align: justify; line-height: 1.25; margin-bottom: 8px;">
+      <p style="text-align: justify; line-height: 1.2; margin-bottom: 8px;">
         Pada hari ini, .......................... Tanggal .................................., bertempat di Workshop Sukamaju, saya yang bertanda tangan di bawah ini :
       </p>
       
@@ -38,17 +38,17 @@ const buildSingleHtml = (nama, unitKerja, tanggalList) => {
         </tr>
       </table>
       
-      <p style="line-height: 1.25; margin-bottom: 6px;">
+      <p style="line-height: 1.2; margin-bottom: 6px;">
         Bahwa pekerja tersebut tidak dapat menggunakan aplikasi absensi pada :
       </p>
       
       <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px;">
         <thead>
           <tr style="background-color: #f2f2f2;">
-            <th style="padding: 4px; width: 10%; border: 1pt solid black; text-align: center;">No</th>
-            <th style="padding: 4px; width: 30%; border: 1pt solid black; text-align: center;">Tanggal</th>
-            <th style="padding: 4px; width: 25%; border: 1pt solid black; text-align: center;">Absen</th>
-            <th style="padding: 4px; width: 35%; border: 1pt solid black; text-align: center;">Alasan</th>
+            <th style="padding: 4px; width: 10%; border: 1px solid black; text-align: center;">No</th>
+            <th style="padding: 4px; width: 30%; border: 1px solid black; text-align: center;">Tanggal</th>
+            <th style="padding: 4px; width: 25%; border: 1px solid black; text-align: center;">Absen</th>
+            <th style="padding: 4px; width: 35%; border: 1px solid black; text-align: center;">Alasan</th>
           </tr>
         </thead>
         <tbody>
@@ -56,11 +56,11 @@ const buildSingleHtml = (nama, unitKerja, tanggalList) => {
         </tbody>
       </table>
       
-      <p style="text-align: justify; line-height: 1.25; margin-bottom: 6px;">
+      <p style="text-align: justify; line-height: 1.2; margin-bottom: 6px;">
         Sehingga absensi harus dibackup dengan mesin finger dan kartu amano. Oleh karena itu, saya mohon agar absensi selama periode tersebut tidak dihitung sebagai ketidakhadiran.
       </p>
       
-      <p style="text-align: justify; line-height: 1.25; margin-bottom: 25px;">
+      <p style="text-align: justify; line-height: 1.2; margin-bottom: 20px;">
         Demikian berita acara ini dibuat atas perhatiannya dan bantuannya saya ucapkan terima kasih.
       </p>
       
@@ -73,8 +73,8 @@ const buildSingleHtml = (nama, unitKerja, tanggalList) => {
           </td>
           <td style="width: 33%; vertical-align: top;">
             <b>Mengetahui,</b><br><br><br><br>
-            <u><b>Fajar Sukarno</b></u><br>
-            Ka Workshop
+            <u><b>Roby Supriyatna</b></u><br>
+            Ka Logistik Workshop
           </td>
           <td style="width: 33%; vertical-align: top;">
             <b> </b><br><br><br><br>
@@ -103,6 +103,7 @@ export const generateBeritaAcaraMassal = (
     return;
   }
 
+  // Menggabungkan setiap BA dengan tag pemutus halaman khusus MS Word
   const combinedBody = pekerjaBermasalahList
     .map((p, index) => {
       const pageHtml = buildSingleHtml(p.nama, p.unitKerja, p.tanggalList);
@@ -154,6 +155,9 @@ const downloadDoc = (htmlBodyContent, fileName) => {
         }
         table {
           border-collapse: collapse;
+        }
+        .ba-page {
+          page-break-inside: avoid;
         }
       </style>
     </head>
