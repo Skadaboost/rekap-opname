@@ -98,23 +98,25 @@ test("sheet Absen HK WS: tabel per unit, header tanggal asli, rumus total", () =
   ];
   const { wb } = buildWorkbook(tanggalList, rekapData, pekerjaDB, DEFAULT_PENGATURAN, tglCetak);
   const ws = wb.getWorksheet(SHEET_ABSEN);
-  assert.equal(ws.getCell("A1").value, "REKAP GAJI TENAGA KERJA HARIAN WORKSHOP SUKAMAJU");
+  assert.equal(ws.getCell("A1").value, "REKAP ABSENSI TENAGA KERJA HARIAN WORKSHOP SUKAMAJU");
   assert.equal(ws.getCell("A3").value, "Periode : 1 s.d. 1 Desember 2026");
   // Header tanggal berupa tanggal Excel asli
   assert.ok(ws.getCell("D4").value instanceof Date);
   assert.equal(ws.getCell("D4").numFmt, "d-mmm");
-  // 1 tanggal → kolom F = Total Hari, ... (F..T)
+  // 1 tanggal → F/G = Total Hari/Lembur, H = Uang Makan, tanpa kolom upah/rekening.
   assert.equal(ws.getCell("F4").value, "Total");
-  assert.equal(ws.getCell("P4").value, "TOTAL");
-  assert.equal(ws.getCell("T4").value, "UM");
+  assert.equal(ws.getCell("F5").value, "Hari");
+  assert.equal(ws.getCell("G5").value, "Lembur");
+  assert.equal(ws.getCell("H4").value, "UANG\nMAKAN");
+  assert.equal(ws.columnCount, 8);
 
   const andi = ws.getRow(6);
   assert.equal(andi.getCell(2).value, "Andi");
   assert.equal(andi.getCell("F").value.formula, "SUM(D6)");
-  assert.equal(andi.getCell("J").value.formula, "F6*H6");
-  assert.equal(nilai(andi.getCell("P")), 120000 + 7 * 15000 + 2 * 15000);
-  assert.equal(andi.getCell("T").value, 2);
-  assert.equal(andi.getCell("R").value, "0723");
+  assert.equal(andi.getCell("G").value.formula, "SUM(E6)");
+  assert.equal(nilai(andi.getCell("G")), 7);
+  assert.equal(andi.getCell("H").value, 2);
+  andi.eachCell((c) => assert.notEqual(c.value, 120000));
 
   // Unit kedua mendapat tabel sendiri (Periode + header diulang).
   let periodeKe2 = 0;
@@ -126,6 +128,9 @@ test("sheet Absen HK WS: tabel per unit, header tanggal asli, rumus total", () =
   // Rekap merujuk baris Andi di sheet Absen.
   const r = bacaRekap(wb.getWorksheet(SHEET_REKAP));
   assert.equal(r.baris.Andi.getCell(6).value.formula, "'Absen HK WS'!F6");
+  assert.equal(r.baris.Andi.getCell(8).value.formula, "'Absen HK WS'!G6");
+  assert.equal(r.baris.Andi.getCell(10).value.formula, "'Absen HK WS'!H6");
+  assert.equal(wb.getWorksheet(SHEET_REKAP).getCell("A6").value, "REKAP UPAH TENAGA HARIAN");
 
   // Kolom "Unit Kerja": jabatan jika diisi, selain itu unit.
   assert.equal(andi.getCell(3).value, "BESI");
