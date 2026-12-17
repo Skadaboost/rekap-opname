@@ -61,7 +61,17 @@ tampil sebagai kartu per pekerja.
      masuk/pulang hasil scan, status absen, kartu Amano, edit manual (beserta
      nilai semula), dan alasan Berita Acara. Alasan BA yang dicetak setelah
      export langsung ikut tercatat di Riwayat periode itu.
-6. **Backup**. Di tab Pengaturan, "Download Backup" menyimpan master pekerja,
+6. **Cek Peraturan** (hanya informasi). Tombol "Cek Peraturan" di tab Rekap
+   membandingkan rekap dengan peraturan ketenagakerjaan (PP 35/2021, PP 36/2021
+   jo. PP 51/2023, UU 27/2026): lembur lebih dari 4 jam/hari atau 18 jam/minggu,
+   upah lembur di bawah ketentuan (upah sejam = upah harian × 25 atau × 21 ÷ 173;
+   jam pertama 1,5×, berikutnya 2×; hari Minggu/libur 2×/3×/4×), upah di bawah UMK,
+   dan pekerja harian lepas yang bekerja ≥ 21 hari/bulan selama 3 bulan berturut-turut
+   (dihitung dari Riwayat). Sistem hari kerja dan UMK diatur di tab Pengaturan.
+   Fitur ini **tidak mengubah** rumus perusahaan: upah, Excel, slip gaji, dan
+   Riwayat tetap memakai tabel jam lembur, tarif lembur per jam, dan aturan uang
+   makan yang sudah ditetapkan.
+7. **Backup**. Di tab Pengaturan, "Download Backup" menyimpan master pekerja,
    pengaturan, dan riwayat dalam satu file. File backup lama (hanya master) tetap bisa di-restore.
 
 Semua data tersimpan di browser (`localStorage`), jadi **rutin lakukan backup**.
