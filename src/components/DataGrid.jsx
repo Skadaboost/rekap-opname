@@ -16,6 +16,7 @@ import { jenisHari, namaHari, parseHariLibur } from "../utils/kalender";
 import { labelPeriode } from "../utils/sesi";
 import ModalBeritaAcara from "./ModalBeritaAcara";
 import ModalKartuAmano from "./ModalKartuAmano";
+import ModalPreviewRekap from "./ModalPreviewRekap";
 
 const LABEL_STATUS = {
   [STATUS.TANPA_PULANG]: "Tidak ada scan pulang",
@@ -65,6 +66,7 @@ export default function DataGrid({
   const [isExporting, setIsExporting] = useState(false);
   const [modal, setModal] = useState(null); // { judul, items }
   const [modalAmano, setModalAmano] = useState(false);
+  const [preview, setPreview] = useState(false);
 
   const liburSet = parseHariLibur(pengaturan.hariLibur);
   const jenisPerTanggal = Object.fromEntries(
@@ -170,44 +172,42 @@ export default function DataGrid({
   };
 
   // --- Peringatan sebelum export ---
-  const konfirmasiPeringatan = () => {
-    const peringatan = [];
-    if (validasi?.tersedia && !validasi.semuaCocok) {
-      peringatan.push("Hasil baca PDF TIDAK COCOK dengan ringkasan di header PDF.");
-    }
-    if (belumTerdaftar.length > 0) {
-      peringatan.push(
-        `${belumTerdaftar.length} pekerja belum terdaftar di Master Pekerja (upah dihitung Rp 0):\n- ` +
-          belumTerdaftar.slice(0, 10).join("\n- "),
-      );
-    }
-    if (upahKosong.length > 0) {
-      peringatan.push(
-        `${upahKosong.length} pekerja upah harian/lemburnya masih 0:\n- ` +
-          upahKosong.slice(0, 10).join("\n- "),
-      );
-    }
-    if (belumAmano > 0) {
-      peringatan.push(
-        `${belumAmano} hari absen bermasalah belum dilengkapi kartu Amano (lembur hari itu dihitung 0).`,
-      );
-    }
-    if (jumlahPerluCek > 0) {
-      peringatan.push(`${jumlahPerluCek} hari shift malam belum tentu sudah diisi lemburnya.`);
-    }
-    return (
-      peringatan.length === 0 ||
-      window.confirm("PERHATIAN:\n\n" + peringatan.join("\n\n") + "\n\nTetap lanjutkan?")
-    );
-  };
+  const daftar = (list) =>
+    list.slice(0, 10).join(", ") + (list.length > 10 ? `, dan ${list.length - 10} lainnya` : "");
 
+  const peringatan = [];
+  if (validasi?.tersedia && !validasi.semuaCocok) {
+    peringatan.push("Hasil baca PDF TIDAK COCOK dengan ringkasan di header PDF.");
+  }
+  if (belumTerdaftar.length > 0) {
+    peringatan.push(
+      `${belumTerdaftar.length} pekerja belum terdaftar di Master Pekerja (upah dihitung Rp 0): ${daftar(belumTerdaftar)}.`,
+    );
+  }
+  if (upahKosong.length > 0) {
+    peringatan.push(`${upahKosong.length} pekerja upah harian/lemburnya masih 0: ${daftar(upahKosong)}.`);
+  }
+  if (belumAmano > 0) {
+    peringatan.push(
+      `${belumAmano} hari absen bermasalah belum dilengkapi kartu Amano (lembur hari itu dihitung 0).`,
+    );
+  }
+  if (jumlahPerluCek > 0) {
+    peringatan.push(`${jumlahPerluCek} hari shift malam belum tentu sudah diisi lemburnya.`);
+  }
+
+  const konfirmasiPeringatan = () =>
+    peringatan.length === 0 ||
+    window.confirm("PERHATIAN:\n\n- " + peringatan.join("\n- ") + "\n\nTetap lanjutkan?");
+
+  // Peringatan sudah terlihat di Preview Rekap Upah, jadi tidak perlu konfirmasi lagi.
   const handleExportExcel = async () => {
-    if (!konfirmasiPeringatan()) return;
     setIsExporting(true);
     try {
       const { generateExcel } = await import("../utils/exportExcel");
       await generateExcel(tanggalList, rekapData, pekerjaDB, pengaturan);
       onExported();
+      setPreview(false);
     } catch (error) {
       console.error(error);
       alert("Gagal membuat file Excel: " + (error?.message || error));
@@ -277,11 +277,10 @@ export default function DataGrid({
             Cetak Slip Gaji
           </button>
           <button
-            onClick={handleExportExcel}
-            disabled={isExporting}
-            className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm font-bold shadow disabled:opacity-60"
+            onClick={() => setPreview(true)}
+            className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm font-bold shadow"
           >
-            {isExporting ? "Membuat Excel..." : "Export ke Excel"}
+            Preview &amp; Export Excel
           </button>
         </div>
       </div>
@@ -529,6 +528,19 @@ export default function DataGrid({
           </tbody>
         </table>
       </div>
+
+      {preview && (
+        <ModalPreviewRekap
+          tanggalList={tanggalList}
+          rekapData={rekapData}
+          pekerjaDB={pekerjaDB}
+          pengaturan={pengaturan}
+          peringatan={peringatan}
+          isExporting={isExporting}
+          onClose={() => setPreview(false)}
+          onExport={handleExportExcel}
+        />
+      )}
 
       {modalAmano && (
         <ModalKartuAmano

@@ -38,3 +38,19 @@ export const hitungGajiSemua = (rekapData, pekerjaDB, tanggalList, pengaturan) =
     );
 
 export const formatRupiah = (n) => "Rp " + Math.round(Number(n) || 0).toLocaleString("id-ID");
+
+// Rekap upah dikelompokkan per unit kerja (sama persis dengan sheet "Rekap" Excel).
+// -> { grup: [{ unit, baris: [{ no, pekerja, gaji }], subtotal }], total }
+export const rekapPerUnit = (rekapData, pekerjaDB, tanggalList, pengaturan) => {
+  const grup = [];
+  hitungGajiSemua(rekapData, pekerjaDB, tanggalList, pengaturan).forEach((item) => {
+    let g = grup[grup.length - 1];
+    if (!g || g.unit !== item.gaji.unit) {
+      g = { unit: item.gaji.unit, baris: [], subtotal: 0 };
+      grup.push(g);
+    }
+    g.baris.push({ no: g.baris.length + 1, ...item });
+    g.subtotal += item.gaji.jumlah;
+  });
+  return { grup, total: grup.reduce((n, g) => n + g.subtotal, 0) };
+};

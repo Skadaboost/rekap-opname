@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import { convertTerbilang } from "./terbilang.js";
-import { hitungGajiSemua } from "./gaji.js";
+import { hitungGajiSemua, rekapPerUnit } from "./gaji.js";
 import { jenisHari, parseHariLibur } from "./kalender.js";
 import { DEFAULT_PENGATURAN } from "./pengaturan.js";
 
@@ -194,64 +194,48 @@ export const buildWorkbook = (
     subRow.getCell(10).numFmt = formatRibuan;
   };
 
-  let currentUnit = null;
-  let groupSubtotal = 0;
-  let grandTotal = 0;
-  let noUrut = 1;
+  // Pengelompokan yang sama dengan Preview Rekap Upah di aplikasi.
+  const { grup, total: grandTotal } = rekapPerUnit(rekapData, pekerjaDB, tanggalList, pengaturan);
 
-  baris.forEach(({ pekerja, db, unit, total }) => {
-    // Header Grup Unit Kerja
-    if (currentUnit !== unit) {
-      if (currentUnit !== null) {
-        tulisSubtotal(groupSubtotal);
-        wsRekap.addRow([]); // Spacer
-      }
-      const data = barisKosong();
-      data[1] = unit;
-      const headerGroupRow = wsRekap.addRow(data);
-      beriBorder(headerGroupRow);
-      headerGroupRow.getCell(2).font = { bold: true };
+  grup.forEach((g, gi) => {
+    if (gi > 0) wsRekap.addRow([]); // Spacer
+    const data = barisKosong();
+    data[1] = g.unit;
+    const headerGroupRow = wsRekap.addRow(data);
+    beriBorder(headerGroupRow);
+    headerGroupRow.getCell(2).font = { bold: true };
 
-      currentUnit = unit;
-      groupSubtotal = 0;
-      noUrut = 1;
-    }
+    g.baris.forEach(({ no, pekerja, gaji }) => {
+      const dataRow = wsRekap.addRow([
+        no,
+        pekerja.nama,
+        g.unit,
+        gaji.H,
+        gaji.upahHarian,
+        gaji.L,
+        gaji.upahLembur,
+        gaji.UM,
+        nominalUM,
+        gaji.jumlah,
+        gaji.db.bank || "",
+        gaji.db.rekening || "",
+        gaji.db.atasNama || "",
+      ]);
+      beriBorder(dataRow);
 
-    const { upahHarian, upahLembur } = total;
-    const totalDiterima = total.jumlah;
-
-    groupSubtotal += totalDiterima;
-    grandTotal += totalDiterima;
-
-    const dataRow = wsRekap.addRow([
-      noUrut++,
-      pekerja.nama,
-      unit,
-      total.H,
-      upahHarian,
-      total.L,
-      upahLembur,
-      total.UM,
-      nominalUM,
-      totalDiterima,
-      db.bank || "",
-      db.rekening || "",
-      db.atasNama || "",
-    ]);
-    beriBorder(dataRow);
-
-    dataRow.eachCell((cell, colNum) => {
-      if ([1, 4, 6, 8, 11].includes(colNum))
-        cell.alignment = { horizontal: "center", vertical: "middle" };
-      if ([4, 6, 8].includes(colNum)) {
-        if (cell.value === 0) cell.value = "-";
-        else cell.numFmt = "0.0";
-      }
-      if ([5, 7, 9, 10].includes(colNum)) cell.numFmt = formatRibuan;
+      dataRow.eachCell((cell, colNum) => {
+        if ([1, 4, 6, 8, 11].includes(colNum))
+          cell.alignment = { horizontal: "center", vertical: "middle" };
+        if ([4, 6, 8].includes(colNum)) {
+          if (cell.value === 0) cell.value = "-";
+          else cell.numFmt = "0.0";
+        }
+        if ([5, 7, 9, 10].includes(colNum)) cell.numFmt = formatRibuan;
+      });
     });
-  });
 
-  if (currentUnit !== null) tulisSubtotal(groupSubtotal);
+    tulisSubtotal(g.subtotal);
+  });
 
   // GRAND TOTAL
   wsRekap.addRow([]);

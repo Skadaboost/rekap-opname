@@ -40,3 +40,33 @@ test("sheet Rekap: pekerja tak terdaftar tidak memecah grup unit", () => {
   });
   assert.equal(andiTotal, 200000);
 });
+
+test("Preview Rekap Upah (rekapPerUnit) sama persis dengan sheet Rekap", async () => {
+  const { rekapPerUnit } = await import("../src/utils/gaji.js");
+  const pekerjaDB = [
+    { nama: "Andi", unitKerja: "BESI", upahHarian: 120000, upahLembur: 15000, statusUM: true },
+    { nama: "Citra", unitKerja: "WORKSHOP", upahHarian: 100000, upahLembur: 10000 },
+  ];
+  const rekapData = [
+    { nama: "Citra", absen: absen(1, 2), tglBermasalah: [] },
+    { nama: "Budi", absen: absen(1, 0), tglBermasalah: [] },
+    { nama: "Andi", absen: absen(1, 7), tglBermasalah: [] },
+  ];
+  const preview = rekapPerUnit(rekapData, pekerjaDB, tanggalList, DEFAULT_PENGATURAN);
+  assert.deepEqual(preview.grup.map((g) => [g.unit, g.baris.map((b) => b.pekerja.nama), g.subtotal]), [
+    ["BESI", ["Andi"], 120000 + 7 * 15000 + 2 * 15000],
+    ["WORKSHOP", ["Budi", "Citra"], 0 + 100000 + 2 * 10000],
+  ]);
+
+  const { wb } = buildWorkbook(tanggalList, rekapData, pekerjaDB, DEFAULT_PENGATURAN);
+  let jumlahExcel;
+  const subtotalExcel = [];
+  wb.getWorksheet("Rekap").eachRow((row) => {
+    const a = row.getCell(1).value;
+    const j = row.getCell(10).value;
+    if (a === "JUMLAH") jumlahExcel = j;
+    else if (a === "" && typeof j === "number") subtotalExcel.push(j);
+  });
+  assert.equal(jumlahExcel, preview.total);
+  assert.deepEqual(subtotalExcel, preview.grup.map((g) => g.subtotal));
+});
