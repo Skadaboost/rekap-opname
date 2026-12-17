@@ -1,4 +1,4 @@
-import{c as e,l as t,n,r,s as i,t as a,u as o}from"./index-DV_qH48I.js";var s=`padding: 2px 6px; border: 1px solid black;`,c=`${s} text-align: right;`,l=e=>(Number(e)||0).toLocaleString(`id-ID`,{maximumFractionDigits:1}),u=(t,r,i=o)=>{let u=e,d=t.db.bank?`${u(t.db.bank)} - ${u(t.db.rekening)}${t.db.atasNama?` a/n ${u(t.db.atasNama)}`:``}`:`-`;return`
+import{c as e,l as t,n,r,s as i,t as a,u as o}from"./index-DvwyvcV8.js";var s=`padding: 2px 6px; border: 1px solid black;`,c=`${s} text-align: right;`,l=e=>(Number(e)||0).toLocaleString(`id-ID`,{maximumFractionDigits:1}),u=(t,r,i=o)=>{let u=e,d=t.db.bank?`${u(t.db.bank)} - ${u(t.db.rekening)}${t.db.atasNama?` a/n ${u(t.db.atasNama)}`:``}`:`-`;return`
     <!-- Bingkai berupa tabel 1 sel: border <div> di Word berubah jadi border paragraf
          dan bisa hilang pada slip yang berurutan. -->
     <table class="slip" width="100%" style="width: 100%; border-collapse: collapse;">
@@ -39,4 +39,4 @@ import{c as e,l as t,n,r,s as i,t as a,u as o}from"./index-DV_qH48I.js";var s=`p
       </table>
     </td></tr>
     </table>
-    <p style="margin: 0; line-height: 14px;">&nbsp;</p>`},d=(e,t,n,i)=>{let a=e.length>0?`${e[0]} s.d. ${e[e.length-1]}`:``,o=r(t,n,e,i).map(({gaji:e})=>u(e,a,i));return{periodeText:a,html:o.map((e,t)=>t%2==1&&t<o.length-1?e+`<br clear="all" style="page-break-before: always; mso-break-type: section-break;" />`:e).join(``)}},f=(e,n,r,a)=>{let{html:o,periodeText:s}=d(e,n,r,a);i(o,`Slip_Gaji_${t(s)}.doc`,`Slip Gaji`)};export{f as generateSlipGaji};
+    <p style="margin: 0; line-height: 14px;">&nbsp;</p>`},d=(e,t,n)=>{let r=e.map(e=>u(e,t,n));return r.map((e,t)=>t%2==1&&t<r.length-1?e+`<br clear="all" style="page-break-before: always; mso-break-type: section-break;" />`:e).join(``)},f=(e,t,n,i)=>{let a=e.length>0?`${e[0]} s.d. ${e[e.length-1]}`:``;return{periodeText:a,html:d(r(t,n,e,i).map(({gaji:e})=>e),a,i)}},p=(e,n,r,a)=>{let{html:o,periodeText:s}=f(e,n,r,a);i(o,`Slip_Gaji_${t(s)}.doc`,`Slip Gaji`)},m=(e,n,r,a)=>{let o=d(e,n,r),s=a?`${t(a)}_`:``;i(o,`Slip_Gaji_${s}${t(n)}.doc`,`Slip Gaji`)};export{p as generateSlipGaji,m as generateSlipRiwayat};
