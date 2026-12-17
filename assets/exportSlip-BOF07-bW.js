@@ -1,4 +1,4 @@
-import{a as e,c as t,n,o as r,s as i,t as a}from"./index-CJ0eLz1J.js";import{t as o}from"./terbilang-Cl8jbl9n.js";var s=`padding: 2px 6px; border: 1px solid black;`,c=`${s} text-align: right;`,l=e=>(Number(e)||0).toLocaleString(`id-ID`,{maximumFractionDigits:1}),u=(e,n,i=t)=>{let u=r,d=e.db.bank?`${u(e.db.bank)} - ${u(e.db.rekening)}${e.db.atasNama?` a/n ${u(e.db.atasNama)}`:``}`:`-`;return`
+import{a as e,c as t,n,o as r,s as i,t as a}from"./index-CVPqXP97.js";import{t as o}from"./terbilang-Cl8jbl9n.js";var s=`padding: 2px 6px; border: 1px solid black;`,c=`${s} text-align: right;`,l=e=>(Number(e)||0).toLocaleString(`id-ID`,{maximumFractionDigits:1}),u=(e,n,i=t)=>{let u=r,d=e.db.bank?`${u(e.db.bank)} - ${u(e.db.rekening)}${e.db.atasNama?` a/n ${u(e.db.atasNama)}`:``}`:`-`;return`
     <div class="slip" style="border: 1.5px solid black; padding: 8px 12px; margin-bottom: 14px;">
       <table style="width: 100%; border-collapse: collapse;">
         <tr>
