@@ -87,6 +87,13 @@ test("backup: format baru & format lama (array) tetap bisa dibaca", () => {
   assert.equal(lama.pekerja.length, 1);
   assert.equal(lama.pengaturan, null);
   assert.equal(bacaBackup({ foo: 1 }).pekerja.length, 0);
+  assert.equal(hasil.valid, true);
+  assert.equal(lama.valid, true);
+  assert.equal(bacaBackup({ foo: 1 }).valid, false);
+  assert.equal(bacaBackup([]).valid, false);
+  // Master kosong tapi ada pengaturan & riwayat: tetap bisa di-restore.
+  const tanpaMaster = bacaBackup(JSON.parse(JSON.stringify(buatBackup({ pekerja: [], pengaturan: P, riwayat: [] }))));
+  assert.equal(tanpaMaster.valid, true);
 });
 
 test("Berita Acara: alasan & tanggal pembuatan", () => {

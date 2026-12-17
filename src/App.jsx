@@ -15,8 +15,19 @@ import {
   upsertRiwayat,
 } from "./utils/riwayat";
 import { bacaBackup, buatBackup } from "./utils/backup";
+import { useFeedback } from "./utils/feedback";
+import LangkahKerja from "./components/LangkahKerja";
+
+const TAB = [
+  ["rekap", "Rekap"],
+  ["master", "Master Pekerja"],
+  ["riwayat", "Riwayat"],
+  ["pengaturan", "Pengaturan"],
+];
 
 function App() {
+  const { toast, konfirmasi, info } = useFeedback();
+  const [tab, setTab] = useState("rekap");
   // Rekap yang sedang dikerjakan disimpan otomatis (lihat useEffect di bawah).
   const [sesi, setSesi] = useState(() => loadSesi());
   // State master, pengaturan & riwayat disimpan di sini agar semua komponen
@@ -50,13 +61,16 @@ function App() {
   const handleRekapChange = (rekapData) =>
     setSesi((s) => ({ ...s, rekapData, diubah: new Date().toISOString(), diexport: false }));
 
-  const handleReset = () => {
+  const handleReset = async () => {
     if (
       sesi?.rekapData?.length > 0 &&
       !sesi.diexport &&
-      !window.confirm(
-        `Rekap periode ${labelPeriode(sesi.tanggalList)} belum di-export ke Excel sejak terakhir diubah.\n\nTutup dan buang rekap ini?`,
-      )
+      !(await konfirmasi({
+        judul: "Tutup rekap ini?",
+        pesan: `Rekap periode ${labelPeriode(sesi.tanggalList)} belum di-export ke Excel sejak terakhir diubah. Perubahan (kartu Amano, edit manual) akan hilang.`,
+        ok: "Tutup & Buang",
+        bahaya: true,
+      }))
     ) {
       return;
     }
@@ -73,22 +87,15 @@ function App() {
     setSesi((s) => ({ ...s, diexport: true }));
   };
 
-  const handleTambahPekerja = (namaList) => {
+  // Simpan beberapa pekerja sekaligus (dari jendela "Lengkapi Data Pekerja"):
+  // yang punya id diperbarui, yang belum ditambahkan.
+  const handleSimpanPekerja = (daftar) => {
     const base = Date.now();
-    const baru = namaList.map((nama, i) => ({
-      ...FORM_PEKERJA_KOSONG,
-      id: base + i,
-      nama,
-      unitKerja: pengaturan.unitDefault,
-      upahHarian: 0,
-      upahLembur: 0,
-    }));
-    updatePekerjaDB([...pekerjaDB, ...baru]);
-    alert(
-      `${baru.length} pekerja ditambahkan ke Master Pekerja.\n\n` +
-        "Lengkapi upah harian, upah lembur, hak UM, dan rekening lewat tombol Edit di Master Pekerja.",
-    );
-    document.getElementById("master-pekerja")?.scrollIntoView({ behavior: "smooth" });
+    const perId = new Map(daftar.filter((p) => p.id !== undefined).map((p) => [p.id, p]));
+    const baru = daftar
+      .filter((p) => p.id === undefined)
+      .map((p, i) => ({ ...FORM_PEKERJA_KOSONG, ...p, id: base + i }));
+    updatePekerjaDB([...pekerjaDB.map((p) => (perId.has(p.id) ? { ...p, ...perId.get(p.id) } : p)), ...baru]);
   };
 
   // --- Backup & restore (master + pengaturan + riwayat) ---
@@ -98,74 +105,110 @@ function App() {
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const today = new Date().toISOString().split("T")[0];
     saveAs(blob, `Backup_Rekap_Opname_${today}.json`);
+    toast("File backup didownload.");
   };
 
-  const handleRestore = (raw) => {
+  const handleRestore = async (raw) => {
     const hasil = bacaBackup(raw);
-    if (hasil.pekerja.length === 0) {
-      alert(
-        "Format file tidak valid. Pastikan Anda mengunggah file Backup (.json) yang benar." +
-          (hasil.errors.length ? "\n\n" + hasil.errors.slice(0, 5).join("\n") : ""),
-      );
+    if (!hasil.valid) {
+      await info({
+        judul: "File backup tidak valid",
+        pesan:
+          "Pastikan Anda memilih file Backup (.json) yang benar." +
+          (hasil.errors.length ? "\n\n" + hasil.errors.slice(0, 5).map((e) => `- ${e}`).join("\n") : ""),
+      });
       return;
     }
     const isi = [`${hasil.pekerja.length} data pekerja (mengganti ${pekerjaDB.length} data saat ini)`];
     if (hasil.pengaturan) isi.push("pengaturan");
     if (hasil.riwayat) isi.push(`${hasil.riwayat.length} periode riwayat`);
     const pesan =
-      `Restore akan MENGGANTI:\n- ${isi.join("\n- ")}` +
+      `Data berikut akan DIGANTI dengan isi file backup:\n- ${isi.join("\n- ")}` +
       (hasil.errors.length
         ? `\n\n${hasil.errors.length} baris dilewati karena tidak valid:\n` +
-          hasil.errors.slice(0, 5).join("\n")
-        : "") +
-      "\n\nLanjutkan?";
-    if (!window.confirm(pesan)) return;
+          hasil.errors.slice(0, 5).map((e) => `- ${e}`).join("\n")
+        : "");
+    if (!(await konfirmasi({ judul: "Restore data?", pesan, ok: "Restore", bahaya: true }))) return;
 
     updatePekerjaDB(hasil.pekerja);
     if (hasil.pengaturan) updatePengaturan(hasil.pengaturan);
     if (hasil.riwayat) updateRiwayat(hasil.riwayat);
-    alert("Data berhasil dipulihkan (Restore)!");
+    toast("Data berhasil dipulihkan dari backup.");
   };
 
+  const jumlahTab = { master: pekerjaDB.length, riwayat: riwayat.length };
+
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
-      <header className="max-w-[95%] xl:max-w-7xl mx-auto px-6 mb-8">
-        <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">
-          Sistem Rekap Opname
-        </h1>
-        <p className="text-gray-600 mt-2 font-medium">
-          Konversi PDF Presensi ke format Excel secara otomatis.
-        </p>
+    <div className="min-h-screen bg-gray-50 pb-12">
+      <header className="z-40 border-b bg-white/95 backdrop-blur md:sticky md:top-0">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 pt-3 md:flex-row md:items-end md:justify-between md:px-6">
+          <div className="pb-1 md:pb-3">
+            <h1 className="text-xl font-extrabold tracking-tight text-gray-900 md:text-2xl">Sistem Rekap Opname</h1>
+            <p className="text-xs text-gray-500">
+              {pengaturan.namaProyek} · absensi, upah, Berita Acara &amp; slip gaji dari PDF presensi
+            </p>
+          </div>
+          <nav className="-mx-4 flex overflow-x-auto px-4 md:mx-0 md:px-0" aria-label="Menu utama">
+            {TAB.map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => setTab(key)}
+                aria-current={tab === key ? "page" : undefined}
+                className={`whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors md:px-4 ${
+                  tab === key
+                    ? "border-blue-600 text-blue-700"
+                    : "border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-800"
+                }`}
+              >
+                {label}
+                {key === "rekap" && sesi && !sesi.diexport && (
+                  <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-amber-500 align-middle" title="Rekap belum di-export" />
+                )}
+                {jumlahTab[key] > 0 && (
+                  <span className="ml-1.5 rounded-full bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">{jumlahTab[key]}</span>
+                )}
+              </button>
+            ))}
+          </nav>
+        </div>
       </header>
 
-      <main className="max-w-[95%] xl:max-w-7xl mx-auto px-2 md:px-6">
-        {!sesi ? (
-          <FileUploader onDataExtracted={handleDataExtracted} />
-        ) : (
-          <DataGrid
-            sesi={sesi}
+      <main className="mx-auto max-w-7xl px-3 pt-6 md:px-6">
+        {tab === "rekap" &&
+          (!sesi ? (
+            <>
+              <LangkahKerja aktif={1} />
+              <FileUploader onDataExtracted={handleDataExtracted} />
+            </>
+          ) : (
+            <DataGrid
+              sesi={sesi}
+              pekerjaDB={pekerjaDB}
+              pengaturan={pengaturan}
+              onRekapChange={handleRekapChange}
+              onReset={handleReset}
+              onSimpanPekerja={handleSimpanPekerja}
+              onExported={handleExported}
+            />
+          ))}
+        {tab === "master" && <MasterPekerja pekerjaList={pekerjaDB} onChange={updatePekerjaDB} />}
+        {tab === "riwayat" && (
+          <Riwayat
+            riwayat={riwayat}
             pekerjaDB={pekerjaDB}
             pengaturan={pengaturan}
-            onRekapChange={handleRekapChange}
-            onReset={handleReset}
-            onTambahPekerja={handleTambahPekerja}
-            onExported={handleExported}
+            onHapus={(id) => updateRiwayat(riwayat.filter((r) => r.id !== id))}
           />
         )}
-
-        <MasterPekerja
-          pekerjaList={pekerjaDB}
-          onChange={updatePekerjaDB}
-          onBackup={handleBackup}
-          onRestore={handleRestore}
-        />
-        <Riwayat
-          riwayat={riwayat}
-          pekerjaDB={pekerjaDB}
-          pengaturan={pengaturan}
-          onHapus={(id) => updateRiwayat(riwayat.filter((r) => r.id !== id))}
-        />
-        <Pengaturan pengaturan={pengaturan} onSave={updatePengaturan} />
+        {tab === "pengaturan" && (
+          <Pengaturan
+            key={JSON.stringify(pengaturan)}
+            pengaturan={pengaturan}
+            onSave={updatePengaturan}
+            onBackup={handleBackup}
+            onRestore={handleRestore}
+          />
+        )}
       </main>
     </div>
   );

@@ -6,14 +6,24 @@ Semua proses berjalan di browser; tidak ada data yang dikirim ke server.
 
 ## Alur pemakaian
 
-1. **Upload PDF presensi**. Aplikasi langsung mencocokkan hasil bacaannya dengan
+Aplikasi terbagi dalam 4 tab: **Rekap**, **Master Pekerja**, **Riwayat**, dan
+**Pengaturan**. Di tab Rekap, penunjuk langkah (Upload PDF → Periksa & lengkapi →
+Export & cetak) dan daftar "yang perlu diperiksa" menunjukkan apa yang masih
+kurang, masing-masing dengan tombol untuk menyelesaikannya. Di HP, tabel rekap
+tampil sebagai kartu per pekerja.
+
+1. **Upload PDF presensi** (tarik file ke area upload atau klik untuk memilih). Aplikasi langsung mencocokkan hasil bacaannya dengan
    ringkasan di header PDF (Total Presensi, Tidak Absen Pulang, Jumlah Hari).
    Kalau tidak cocok, muncul peringatan merah.
-2. **Master Pekerja**. Nama dari PDF yang belum terdaftar bisa ditambahkan
-   sekali klik ("Tambahkan ke Master"), lalu lengkapi upah, hak UM, dan rekening.
+2. **Master Pekerja**. Nama dari PDF yang belum terdaftar (dan pekerja yang
+   upahnya masih 0) dilengkapi sekaligus lewat "Isi Data Pekerja": unit,
+   jabatan, upah, dan hak UM per pekerja, dengan isi cepat untuk semua baris.
+   Rekening dilengkapi di tab Master Pekerja (ada kotak pencarian).
 3. **Edit tabel**. Rekap tersimpan otomatis, jadi aman walaupun halaman
-   di-refresh. Sel yang diedit berwarna ungu (nilai asli dari PDF terlihat di
-   tooltip dan di komentar sel Excel). Hari Minggu/libur berwarna abu-abu, dan
+   di-refresh. Sel kosong berarti 0. Klik/ketuk sel untuk melihat jam masuk dan
+   pulang. Kolom nama dan total tetap terlihat saat tabel digeser. Sel yang
+   diedit berwarna ungu (nilai asli dari PDF terlihat di info sel dan di
+   komentar sel Excel). Hari Minggu/libur berwarna abu-abu, dan
    lembur di atas batas berwarna oranye.
 4. **Input Kartu Amano**. Saat aplikasi absensi error atau HP pekerja
    bermasalah, pekerja absen dengan kartu Amano. Salin jam dari kartu untuk hari
@@ -22,7 +32,7 @@ Semua proses berjalan di browser; tidak ada data yang dikirim ke server.
    kosong. Lembur dihitung ulang, sel menjadi hijau toska, dan hari tersebut
    tetap masuk Berita Acara (catatan kartu, mis. "APK ERROR", menjadi alasan).
    Hari yang tidak ada sama sekali di aplikasi juga bisa ditambahkan.
-5. **Cetak**:
+5. **Cetak** (menu "Cetak ▾" dan tombol utama "Preview & Export Excel"):
    - **Berita Acara** (per pekerja atau gabungan), dengan kolom Alasan dan
      pilihan mengisi hari/tanggal pembuatan otomatis.
    - **Slip Gaji** per pekerja (2 slip per halaman A4).
@@ -41,8 +51,8 @@ Semua proses berjalan di browser; tidak ada data yang dikirim ke server.
      slip gaji periode lama bisa di-download lagi (semua pekerja lewat tombol
      "Slip Gaji", atau per pekerja dari "Detail") memakai tarif dan rekening
      yang tersimpan saat export.
-6. **Backup**. "Export Data (Backup)" menyimpan master pekerja, pengaturan, dan
-   riwayat dalam satu file. File backup lama (hanya master) tetap bisa di-restore.
+6. **Backup**. Di tab Pengaturan, "Download Backup" menyimpan master pekerja,
+   pengaturan, dan riwayat dalam satu file. File backup lama (hanya master) tetap bisa di-restore.
 
 Semua data tersimpan di browser (`localStorage`), jadi **rutin lakukan backup**.
 

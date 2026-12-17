@@ -1,20 +1,108 @@
-import { useState, useRef } from "react";
+import { useState } from "react";
+import Modal from "./Modal";
 import { FORM_PEKERJA_KOSONG, normalizeNama } from "../utils/pekerja";
+import { useFeedback } from "../utils/feedback";
 
-export default function MasterPekerja({ pekerjaList, onChange, onBackup, onRestore }) {
-  const [formData, setFormData] = useState(FORM_PEKERJA_KOSONG);
-  const [editingId, setEditingId] = useState(null);
+const INPUT =
+  "mt-1 p-2 w-full border rounded focus:ring-2 focus:ring-blue-500 outline-none";
+const rupiah = (n) => "Rp " + Number(n || 0).toLocaleString("id-ID");
 
-  // Referensi untuk input file tersembunyi (digunakan saat Import)
-  const fileInputRef = useRef(null);
+function Isian({ label, catatan, children, className = "" }) {
+  return (
+    <label className={`block ${className}`}>
+      <span className="block text-sm font-medium text-gray-700">
+        {label} {catatan && <span className="font-normal text-gray-400">{catatan}</span>}
+      </span>
+      {children}
+    </label>
+  );
+}
 
-  const resetForm = () => {
-    setEditingId(null);
-    setFormData(FORM_PEKERJA_KOSONG);
-  };
+function FormPekerja({ awal, judul, onSimpan, onTutup }) {
+  const [form, setForm] = useState(awal);
+  const ubah = (key) => (e) =>
+    setForm({ ...form, [key]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
 
-  const handleSimpan = (e) => {
-    e.preventDefault();
+  return (
+    <Modal
+      judul={judul}
+      onTutup={onTutup}
+      kaki={
+        <>
+          <button
+            type="button"
+            onClick={onTutup}
+            className="rounded border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100"
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            form="form-pekerja"
+            className="rounded bg-blue-600 px-5 py-2 text-sm font-bold text-white hover:bg-blue-700"
+          >
+            Simpan
+          </button>
+        </>
+      }
+    >
+      <form
+        id="form-pekerja"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSimpan(form);
+        }}
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+      >
+        <Isian label="Nama Pekerja" catatan="(sama persis dengan di PDF)" className="sm:col-span-2">
+          <input type="text" required autoFocus className={INPUT} value={form.nama} onChange={ubah("nama")} />
+        </Isian>
+        <Isian label="Unit Kerja">
+          <input type="text" className={INPUT} value={form.unitKerja} onChange={ubah("unitKerja")} />
+        </Isian>
+        <Isian label="Jabatan" catatan="(opsional)">
+          <input
+            type="text"
+            className={INPUT}
+            placeholder="mis. OB, Checker"
+            value={form.jabatan || ""}
+            onChange={ubah("jabatan")}
+          />
+        </Isian>
+        <Isian label="Upah Harian (Rp)">
+          <input type="number" min="0" required className={INPUT} value={form.upahHarian} onChange={ubah("upahHarian")} />
+        </Isian>
+        <Isian label="Upah Lembur (Rp/Jam)">
+          <input type="number" min="0" required className={INPUT} value={form.upahLembur} onChange={ubah("upahLembur")} />
+        </Isian>
+        <label className="flex items-center gap-2 sm:col-span-2">
+          <input type="checkbox" className="h-4 w-4 rounded" checked={form.statusUM} onChange={ubah("statusUM")} />
+          <span className="text-sm font-medium text-gray-700">Berhak mendapat Uang Makan (UM)</span>
+        </label>
+        <div className="grid grid-cols-1 gap-4 border-t pt-4 sm:col-span-2 sm:grid-cols-3">
+          <Isian label="Nama Bank">
+            <input type="text" className={INPUT} value={form.bank} onChange={ubah("bank")} />
+          </Isian>
+          <Isian label="No. Rekening">
+            <input type="text" inputMode="numeric" className={INPUT} value={form.rekening} onChange={ubah("rekening")} />
+          </Isian>
+          <Isian label="Atas Nama">
+            <input type="text" className={INPUT} value={form.atasNama} onChange={ubah("atasNama")} />
+          </Isian>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+export default function MasterPekerja({ pekerjaList, onChange }) {
+  const { toast, konfirmasi, info } = useFeedback();
+  // null = tertutup; { id: null } = tambah baru; { id, ... } = edit
+  const [form, setForm] = useState(null);
+  const [cari, setCari] = useState("");
+
+  const handleSimpan = async (formData) => {
+    const editingId = form.id ?? null;
     const dataBaru = {
       ...formData,
       nama: formData.nama.trim(),
@@ -26,365 +114,210 @@ export default function MasterPekerja({ pekerjaList, onChange, onBackup, onResto
 
     // Nama dipakai untuk mencocokkan data PDF, jadi tidak boleh ganda.
     const duplikat = pekerjaList.find(
-      (p) =>
-        p.id !== editingId &&
-        normalizeNama(p.nama) === normalizeNama(dataBaru.nama),
+      (p) => p.id !== editingId && normalizeNama(p.nama) === normalizeNama(dataBaru.nama),
     );
     if (duplikat) {
-      alert(
-        `Nama "${dataBaru.nama}" sudah terdaftar di unit ${duplikat.unitKerja}. ` +
+      await info({
+        judul: "Nama sudah terdaftar",
+        pesan:
+          `Nama "${dataBaru.nama}" sudah terdaftar di unit ${duplikat.unitKerja}. ` +
           "Gunakan nama yang berbeda atau edit data yang sudah ada.",
-      );
+      });
       return;
     }
 
-    const newData =
+    onChange(
       editingId !== null
-        ? pekerjaList.map((p) =>
-            p.id === editingId ? { ...dataBaru, id: editingId } : p,
-          )
-        : [...pekerjaList, { ...dataBaru, id: Date.now() }];
-
-    onChange(newData);
-    resetForm();
+        ? pekerjaList.map((p) => (p.id === editingId ? { ...dataBaru, id: editingId } : p))
+        : [...pekerjaList, { ...dataBaru, id: Date.now() }],
+    );
+    toast(editingId !== null ? `Data ${dataBaru.nama} diperbarui.` : `${dataBaru.nama} ditambahkan.`);
+    setForm(null);
   };
 
-  const handleEdit = (pekerja) => {
-    setEditingId(pekerja.id);
-    setFormData({
+  const handleEdit = (pekerja) =>
+    setForm({
       ...FORM_PEKERJA_KOSONG,
       ...pekerja,
       upahHarian: pekerja.upahHarian ?? "",
       upahLembur: pekerja.upahLembur ?? "",
       statusUM: Boolean(pekerja.statusUM),
     });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+
+  const handleHapus = async (pekerja) => {
+    const ok = await konfirmasi({
+      judul: "Hapus pekerja?",
+      pesan: `${pekerja.nama} (${pekerja.unitKerja}) akan dihapus dari Master Pekerja.`,
+      ok: "Hapus",
+      bahaya: true,
+    });
+    if (!ok) return;
+    onChange(pekerjaList.filter((p) => p.id !== pekerja.id));
+    toast(`${pekerja.nama} dihapus.`, "info");
   };
 
-  const handleHapus = (id) => {
-    if (window.confirm("Yakin ingin menghapus pekerja ini?")) {
-      onChange(pekerjaList.filter((p) => p.id !== id));
-      if (editingId === id) resetForm();
-    }
-  };
+  const kunci = normalizeNama(cari);
+  const daftar = [...pekerjaList]
+    .filter(
+      (p) =>
+        !kunci ||
+        [p.nama, p.unitKerja, p.jabatan, p.bank, p.rekening, p.atasNama].some((v) =>
+          normalizeNama(v).includes(kunci),
+        ),
+    )
+    .sort(
+      (a, b) =>
+        (a.unitKerja || "").localeCompare(b.unitKerja || "", "id", { sensitivity: "base" }) ||
+        (a.nama || "").localeCompare(b.nama || "", "id", { sensitivity: "base" }),
+    );
+  const belumLengkap = (p) => !Number(p.upahHarian);
 
-  // --- IMPORT (RESTORE): baca file, validasi & konfirmasi di App ---
-  const handleImportBackup = (event) => {
-    const file = event.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      let parsed;
-      try {
-        parsed = JSON.parse(e.target.result);
-      } catch {
-        alert("Gagal membaca file. Pastikan file backup (.json) tidak rusak.");
-        return;
-      }
-      onRestore(parsed);
-      resetForm();
-    };
-    reader.readAsText(file);
-    // Reset nilai input agar bisa mengunggah file yang sama lagi jika diperlukan
-    event.target.value = "";
-  };
-
-  const sortedPekerjaList = [...pekerjaList].sort((a, b) => {
-    const unitA = (a.unitKerja || "").toLowerCase();
-    const unitB = (b.unitKerja || "").toLowerCase();
-    if (unitA < unitB) return -1;
-    if (unitA > unitB) return 1;
-
-    const namaA = (a.nama || "").toLowerCase();
-    const namaB = (b.nama || "").toLowerCase();
-    return namaA.localeCompare(namaB);
-  });
+  const aksi = (p) => (
+    <div className="flex gap-4 text-sm font-semibold">
+      <button onClick={() => handleEdit(p)} className="text-indigo-600 hover:text-indigo-900">
+        Edit
+      </button>
+      <button onClick={() => handleHapus(p)} className="text-red-600 hover:text-red-900">
+        Hapus
+      </button>
+    </div>
+  );
 
   return (
-    <div id="master-pekerja" className="p-6 max-w-6xl mx-auto">
-      <div className="flex flex-col md:flex-row justify-between items-center mb-6">
-        <h2 className="text-2xl font-bold text-gray-800">
-          Master Data Pekerja
-        </h2>
-
-        {/* TOMBOL EXPORT DAN IMPORT */}
-        <div className="flex space-x-3 mt-4 md:mt-0">
-          <button
-            onClick={onBackup}
-            title="Master pekerja, pengaturan, dan riwayat"
-            className="px-4 py-2 bg-slate-600 text-white rounded hover:bg-slate-700 text-sm font-bold shadow transition-colors"
-          >
-            Export Data (Backup)
-          </button>
-
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="px-4 py-2 bg-teal-600 text-white rounded hover:bg-teal-700 text-sm font-bold shadow transition-colors"
-          >
-            Import Data (Restore)
-          </button>
-
-          {/* Input file tersembunyi yang dipicu oleh tombol Import */}
-          <input
-            type="file"
-            accept=".json"
-            ref={fileInputRef}
-            onChange={handleImportBackup}
-            className="hidden"
-          />
+    <section id="master-pekerja">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold text-gray-800">Master Pekerja</h2>
+          <p className="text-sm text-gray-600">
+            {pekerjaList.length} pekerja terdaftar. Nama harus sama dengan nama di PDF presensi.
+          </p>
         </div>
+        <button
+          onClick={() => setForm({ ...FORM_PEKERJA_KOSONG, id: null })}
+          className="rounded bg-blue-600 px-4 py-2 text-sm font-bold text-white shadow hover:bg-blue-700"
+        >
+          + Tambah Pekerja
+        </button>
       </div>
 
-      {/* Form Input / Edit Pekerja */}
-      <form
-        onSubmit={handleSimpan}
-        className="bg-white p-6 rounded-lg shadow-md mb-8 grid grid-cols-2 gap-4 border-t-4 border-blue-600"
-      >
-        <div className="col-span-2 flex justify-between items-center mb-2">
-          <h3 className="text-lg font-semibold text-gray-700">
-            {editingId !== null ? "Edit Data Pekerja" : "Tambah Pekerja Baru"}
-          </h3>
-          {editingId !== null && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="text-sm text-red-600 hover:underline"
-            >
-              Batal Edit
-            </button>
-          )}
-        </div>
+      {pekerjaList.length > 0 && (
+        <input
+          type="search"
+          value={cari}
+          onChange={(e) => setCari(e.target.value)}
+          placeholder="Cari nama, unit, jabatan, atau rekening…"
+          aria-label="Cari pekerja"
+          className="mb-3 w-full rounded border bg-white p-2 text-sm outline-none focus:ring-2 focus:ring-blue-500 sm:max-w-sm"
+        />
+      )}
 
-        <div className="col-span-2">
-          <label className="block text-sm font-medium text-gray-700">
-            Nama Pekerja
-          </label>
-          <input
-            type="text"
-            required
-            className="mt-1 p-2 w-full border rounded focus:ring-2 focus:ring-blue-500 outline-none"
-            value={formData.nama}
-            onChange={(e) => setFormData({ ...formData, nama: e.target.value })}
-          />
+      {pekerjaList.length === 0 ? (
+        <div className="rounded-lg border-2 border-dashed bg-white p-8 text-center text-sm text-gray-500">
+          Belum ada data pekerja. Klik <b>+ Tambah Pekerja</b>, atau pulihkan dari file backup di tab
+          Pengaturan.
         </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700">
-            Unit Kerja
-          </label>
-          <input
-            type="text"
-            className="mt-1 p-2 w-full border rounded focus:ring-2 focus:ring-blue-500 outline-none"
-            value={formData.unitKerja}
-            onChange={(e) =>
-              setFormData({ ...formData, unitKerja: e.target.value })
-            }
-          />
+      ) : daftar.length === 0 ? (
+        <div className="rounded-lg bg-white p-6 text-center text-sm text-gray-500 shadow">
+          Tidak ada pekerja yang cocok dengan “{cari}”.
         </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700">
-            Jabatan <span className="text-gray-400 font-normal">(opsional, mis. OB, Checker)</span>
-          </label>
-          <input
-            type="text"
-            className="mt-1 p-2 w-full border rounded focus:ring-2 focus:ring-blue-500 outline-none"
-            placeholder="Kosong = pakai Unit Kerja di Excel"
-            value={formData.jabatan || ""}
-            onChange={(e) =>
-              setFormData({ ...formData, jabatan: e.target.value })
-            }
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700">
-            Upah Harian (Rp)
-          </label>
-          <input
-            type="number"
-            required
-            className="mt-1 p-2 w-full border rounded focus:ring-2 focus:ring-blue-500 outline-none"
-            value={formData.upahHarian}
-            onChange={(e) =>
-              setFormData({ ...formData, upahHarian: e.target.value })
-            }
-          />
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700">
-            Upah Lembur (Rp/Jam)
-          </label>
-          <input
-            type="number"
-            required
-            className="mt-1 p-2 w-full border rounded focus:ring-2 focus:ring-blue-500 outline-none"
-            value={formData.upahLembur}
-            onChange={(e) =>
-              setFormData({ ...formData, upahLembur: e.target.value })
-            }
-          />
-        </div>
-        <div className="col-span-2 flex items-center mt-2">
-          <input
-            type="checkbox"
-            className="h-4 w-4 text-blue-600 rounded"
-            checked={formData.statusUM}
-            onChange={(e) =>
-              setFormData({ ...formData, statusUM: e.target.checked })
-            }
-          />
-          <label className="ml-2 block text-sm font-medium text-gray-700">
-            Pekerja ini berhak mendapat Uang Makan (UM)
-          </label>
-        </div>
-        <div className="col-span-2 border-t pt-4 mt-2 grid grid-cols-3 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700">
-              Nama Bank
-            </label>
-            <input
-              type="text"
-              className="mt-1 p-2 w-full border rounded focus:ring-2 focus:ring-blue-500 outline-none"
-              value={formData.bank}
-              onChange={(e) =>
-                setFormData({ ...formData, bank: e.target.value })
-              }
-            />
+      ) : (
+        <>
+          {/* Layar lebar: tabel */}
+          <div className="hidden overflow-x-auto rounded-lg bg-white shadow md:block">
+            <table className="min-w-full divide-y divide-gray-200 text-sm">
+              <thead className="bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
+                <tr>
+                  <th className="px-5 py-3">Nama</th>
+                  <th className="px-5 py-3">Unit / Jabatan</th>
+                  <th className="px-5 py-3 text-right">Upah / Lembur</th>
+                  <th className="px-5 py-3 text-center">Hak UM</th>
+                  <th className="px-5 py-3">Rekening</th>
+                  <th className="px-5 py-3">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-200">
+                {daftar.map((p) => (
+                  <tr key={p.id} className="hover:bg-gray-50">
+                    <td className="px-5 py-3 font-medium text-gray-900">
+                      {p.nama}
+                      {belumLengkap(p) && (
+                        <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                          UPAH BELUM DIISI
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3">
+                      <span className="font-semibold text-blue-700">{p.unitKerja}</span>
+                      {p.jabatan && <span className="text-gray-500"> · {p.jabatan}</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3 text-right tabular-nums">
+                      {rupiah(p.upahHarian)}
+                      <div className="text-xs text-gray-500">{rupiah(p.upahLembur)}/jam</div>
+                    </td>
+                    <td className="px-5 py-3 text-center">
+                      <span
+                        className={`rounded-full px-2 text-xs font-semibold leading-5 ${p.statusUM ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-700"}`}
+                      >
+                        {p.statusUM ? "Ya" : "Tidak"}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3 text-gray-600">
+                      {p.bank ? `${p.bank} - ${p.rekening}` : "-"}
+                      {p.atasNama && <div className="text-xs text-gray-400">a/n {p.atasNama}</div>}
+                    </td>
+                    <td className="px-5 py-3">{aksi(p)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700">
-              No. Rekening
-            </label>
-            <input
-              type="text"
-              className="mt-1 p-2 w-full border rounded focus:ring-2 focus:ring-blue-500 outline-none"
-              value={formData.rekening}
-              onChange={(e) =>
-                setFormData({ ...formData, rekening: e.target.value })
-              }
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700">
-              Atas Nama
-            </label>
-            <input
-              type="text"
-              className="mt-1 p-2 w-full border rounded focus:ring-2 focus:ring-blue-500 outline-none"
-              value={formData.atasNama}
-              onChange={(e) =>
-                setFormData({ ...formData, atasNama: e.target.value })
-              }
-            />
-          </div>
-        </div>
 
-        <div className="col-span-2 flex space-x-3 mt-4">
-          <button
-            type="submit"
-            className={`flex-1 py-2 px-4 rounded text-white font-bold shadow transition-colors ${editingId !== null ? "bg-amber-600 hover:bg-amber-700" : "bg-blue-600 hover:bg-blue-700"}`}
-          >
-            {editingId !== null
-              ? "Perbarui Data Pekerja"
-              : "Simpan Data Pekerja Baru"}
-          </button>
-          {editingId !== null && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="py-2 px-4 bg-gray-500 text-white rounded hover:bg-gray-600 font-medium transition-colors"
-            >
-              Batal
-            </button>
-          )}
-        </div>
-      </form>
-
-      {/* Tabel Data Pekerja */}
-      <div className="bg-white rounded-lg shadow-md overflow-x-auto">
-        <table className="min-w-full divide-y divide-gray-200">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                Unit Kerja / Nama
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                Upah / Lembur
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                Hak UM
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                Rekening
-              </th>
-              <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase">
-                Aksi
-              </th>
-            </tr>
-          </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
-            {sortedPekerjaList.map((pekerja) => (
-              <tr key={pekerja.id} className="hover:bg-gray-50">
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                  <span className="font-bold text-blue-600">
-                    {pekerja.unitKerja}
-                  </span>
-                  <br />
-                  <span className="font-medium">{pekerja.nama}</span>
-                  {pekerja.jabatan && (
-                    <span className="text-xs text-gray-500"> · {pekerja.jabatan}</span>
+          {/* HP: kartu */}
+          <div className="space-y-2 md:hidden">
+            {daftar.map((p) => (
+              <div key={p.id} className="rounded-lg bg-white p-4 shadow">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-gray-900">{p.nama}</div>
+                    <div className="text-xs text-gray-500">
+                      <span className="font-semibold text-blue-700">{p.unitKerja}</span>
+                      {p.jabatan && ` · ${p.jabatan}`} · UM {p.statusUM ? "Ya" : "Tidak"}
+                    </div>
+                  </div>
+                  {aksi(p)}
+                </div>
+                <div className="mt-2 text-sm text-gray-700">
+                  {belumLengkap(p) ? (
+                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-bold text-amber-800">
+                      UPAH BELUM DIISI
+                    </span>
+                  ) : (
+                    <>
+                      {rupiah(p.upahHarian)}/hari · {rupiah(p.upahLembur)}/jam
+                    </>
                   )}
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
-                  Rp {Number(pekerja.upahHarian || 0).toLocaleString("id-ID")}{" "}
-                  <br />
-                  <span className="text-xs text-gray-500">
-                    Rp {Number(pekerja.upahLembur || 0).toLocaleString("id-ID")}
-                    /jam
-                  </span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <span
-                    className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${pekerja.statusUM ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-800"}`}
-                  >
-                    {pekerja.statusUM ? "Ya" : "Tidak"}
-                  </span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                  {pekerja.bank ? `${pekerja.bank} - ${pekerja.rekening}` : "-"}
-                  <br />
-                  <span className="text-xs text-gray-400">
-                    {pekerja.atasNama ? `a/n ${pekerja.atasNama}` : ""}
-                  </span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-center space-x-3">
-                  <button
-                    onClick={() => handleEdit(pekerja)}
-                    className="text-indigo-600 hover:text-indigo-900 font-semibold text-sm"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    onClick={() => handleHapus(pekerja.id)}
-                    className="text-red-600 hover:text-red-900 font-semibold text-sm"
-                  >
-                    Hapus
-                  </button>
-                </td>
-              </tr>
+                </div>
+                {p.bank && (
+                  <div className="mt-1 text-xs text-gray-500">
+                    {p.bank} - {p.rekening}
+                    {p.atasNama && ` a/n ${p.atasNama}`}
+                  </div>
+                )}
+              </div>
             ))}
-            {sortedPekerjaList.length === 0 && (
-              <tr>
-                <td
-                  colSpan="5"
-                  className="px-6 py-4 text-center text-sm text-gray-500"
-                >
-                  Belum ada data pekerja. Silakan tambahkan melalui form di atas
-                  atau lakukan Import Data.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+          </div>
+        </>
+      )}
+
+      {form && (
+        <FormPekerja
+          key={form.id ?? "baru"}
+          awal={form}
+          judul={form.id !== null ? `Edit ${form.nama}` : "Tambah Pekerja"}
+          onSimpan={handleSimpan}
+          onTutup={() => setForm(null)}
+        />
+      )}
+    </section>
   );
 }

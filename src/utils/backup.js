@@ -16,16 +16,26 @@ export const buatBackup = ({ pekerja, pengaturan, riwayat }) => ({
 export const bacaBackup = (raw) => {
   if (Array.isArray(raw)) {
     const { data, errors } = sanitizePekerjaList(raw);
-    return { pekerja: data, pengaturan: null, riwayat: null, errors };
+    return { valid: data.length > 0, pekerja: data, pengaturan: null, riwayat: null, errors };
   }
   if (raw && typeof raw === "object" && Array.isArray(raw.pekerja)) {
     const { data, errors } = sanitizePekerjaList(raw.pekerja);
+    const pengaturan = raw.pengaturan ? normalizePengaturan(raw.pengaturan) : null;
+    const riwayat = Array.isArray(raw.riwayat) ? sanitizeRiwayat(raw.riwayat) : null;
     return {
+      // Backup format baru tetap sah walau Master kosong (mis. hanya pengaturan & riwayat).
+      valid: data.length > 0 || Boolean(pengaturan) || (riwayat?.length ?? 0) > 0,
       pekerja: data,
-      pengaturan: raw.pengaturan ? normalizePengaturan(raw.pengaturan) : null,
-      riwayat: Array.isArray(raw.riwayat) ? sanitizeRiwayat(raw.riwayat) : null,
+      pengaturan,
+      riwayat,
       errors,
     };
   }
-  return { pekerja: [], pengaturan: null, riwayat: null, errors: ["File bukan backup Rekap Opname."] };
+  return {
+    valid: false,
+    pekerja: [],
+    pengaturan: null,
+    riwayat: null,
+    errors: ["File bukan backup Rekap Opname."],
+  };
 };
