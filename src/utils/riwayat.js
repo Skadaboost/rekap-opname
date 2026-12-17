@@ -1,5 +1,6 @@
 // Riwayat rekap per periode (disimpan setiap kali export Excel).
 import { hitungGajiSemua } from "./gaji.js";
+import { findPekerja } from "./pekerja.js";
 import { labelPeriode } from "./sesi.js";
 
 export const RIWAYAT_KEY = "riwayatRekap";
@@ -13,12 +14,20 @@ export const buatEntriRiwayat = (tanggalList, rekapData, pekerjaDB, pengaturan, 
     tanggalAwal: tanggalList[0],
     tanggalAkhir: tanggalList[tanggalList.length - 1],
     disimpan: now.toISOString(),
+    // Tarif & rekening disimpan apa adanya saat export, agar slip gaji
+    // periode lama tetap sama walau Master Pekerja berubah.
     pekerja: daftar.map(({ gaji }) => ({
       nama: gaji.nama,
       unit: gaji.unit,
       H: gaji.H,
       L: gaji.L,
       UM: gaji.UM,
+      upahHarian: gaji.upahHarian,
+      upahLembur: gaji.upahLembur,
+      nominalUM: gaji.nominalUM,
+      bank: gaji.db.bank || "",
+      rekening: gaji.db.rekening || "",
+      atasNama: gaji.db.atasNama || "",
       jumlah: gaji.jumlah,
     })),
     total: daftar.reduce((n, { gaji }) => n + gaji.jumlah, 0),
@@ -68,4 +77,42 @@ export const trenLembur = (riwayat, jumlahPeriode = 6) => {
     (a, b) => a.unit.localeCompare(b.unit) || a.nama.localeCompare(b.nama),
   );
   return { periode, baris };
+};
+
+export const periodeTeksRiwayat = (entri) => `${entri.tanggalAwal} s.d. ${entri.tanggalAkhir}`;
+
+// Data slip gaji dari satu periode riwayat.
+// Riwayat lama (sebelum tarif ikut disimpan) memakai tarif & rekening dari Master
+// Pekerja saat ini; nama yang hasil hitung ulangnya beda dari jumlah tersimpan
+// dilaporkan di `selisih`.
+// -> { daftar: [gaji], dariMaster: [nama], selisih: [nama] }
+export const gajiDariRiwayat = (entri, pekerjaDB, pengaturan) => {
+  const dariMaster = [];
+  const selisih = [];
+  const daftar = entri.pekerja.map((p) => {
+    const lengkap = p.upahHarian !== undefined;
+    const db = findPekerja(pekerjaDB, p.nama) || {};
+    if (!lengkap) dariMaster.push(p.nama);
+    const upahHarian = lengkap ? Number(p.upahHarian) || 0 : Number(db.upahHarian) || 0;
+    const upahLembur = lengkap ? Number(p.upahLembur) || 0 : Number(db.upahLembur) || 0;
+    const nominalUM = lengkap ? Number(p.nominalUM) || 0 : Number(pengaturan.nominalUM) || 0;
+    const H = Number(p.H) || 0;
+    const L = Number(p.L) || 0;
+    const UM = Number(p.UM) || 0;
+    const subHarian = H * upahHarian;
+    const subLembur = L * upahLembur;
+    const subUM = UM * nominalUM;
+    const jumlah = subHarian + subLembur + subUM;
+    if (!lengkap && jumlah !== p.jumlah) selisih.push(p.nama);
+    return {
+      nama: p.nama,
+      unit: p.unit,
+      db: lengkap ? { bank: p.bank, rekening: p.rekening, atasNama: p.atasNama } : db,
+      H, L, UM,
+      upahHarian, upahLembur, nominalUM,
+      subHarian, subLembur, subUM,
+      jumlah,
+    };
+  });
+  return { daftar, dariMaster, selisih };
 };

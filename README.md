@@ -37,7 +37,10 @@ Semua proses berjalan di browser; tidak ada data yang dikirim ke server.
      menampilkan **Preview Rekap Upah** dulu: upah per pekerja dikelompokkan
      per unit, lengkap dengan subtotal, total, terbilang, dan daftar hal yang
      perlu diperiksa. File baru dibuat setelah dikonfirmasi dari preview. Setiap export juga disimpan ke
-     **Riwayat Rekap** (ringkasan per periode dan tren lembur).
+     **Riwayat Rekap** (ringkasan per periode dan tren lembur). Dari Riwayat,
+     slip gaji periode lama bisa di-download lagi (semua pekerja lewat tombol
+     "Slip Gaji", atau per pekerja dari "Detail") memakai tarif dan rekening
+     yang tersimpan saat export.
 6. **Backup**. "Export Data (Backup)" menyimpan master pekerja, pengaturan, dan
    riwayat dalam satu file. File backup lama (hanya master) tetap bisa di-restore.
 
