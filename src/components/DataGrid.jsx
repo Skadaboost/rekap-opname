@@ -75,6 +75,7 @@ export default function DataGrid({
   onReset,
   onSimpanPekerja,
   onExported,
+  onSimpanRiwayat,
   onBeritaAcara,
 }) {
   const { tanggalList, rekapData } = sesi;
@@ -286,15 +287,22 @@ export default function DataGrid({
     try {
       const { generateExcel } = await import("../utils/exportExcel");
       await generateExcel(tanggalList, rekapData, pekerjaDB, pengaturan);
-      onExported();
+      const hasil = onExported();
       setPreview(false);
-      toast("File Excel dibuat dan disimpan ke Riwayat.");
+      toast(hasil ? "File Excel dibuat dan disimpan ke Riwayat." : "File Excel dibuat, tetapi Riwayat gagal disimpan.", hasil ? "sukses" : "galat");
     } catch (error) {
       console.error(error);
       toast("Gagal membuat file Excel: " + (error?.message || error), "galat");
     } finally {
       setIsExporting(false);
     }
+  };
+
+  // Simpan ke Riwayat tanpa membuat file Excel.
+  const handleSimpanRiwayat = async () => {
+    if (!(await konfirmasiPeringatan())) return;
+    const hasil = onSimpanRiwayat();
+    if (hasil) toast(hasil === "baru" ? "Rekap disimpan ke Riwayat." : "Riwayat periode ini diperbarui.");
   };
 
   const handleSlipGaji = async () => {
@@ -325,7 +333,7 @@ export default function DataGrid({
   const keteranganLangkah = {
     1: sesi.namaFile || "PDF terbaca",
     2: siap ? "Semua lengkap" : `${peringatan.length} hal perlu dicek`,
-    3: sesi.diexport ? "Sudah di-export" : "Belum di-export",
+    3: sesi.diexport ? "Sudah di-export" : sesi.diriwayat ? "Tersimpan di Riwayat, belum di-export" : "Belum di-export",
   };
 
   return (
@@ -398,8 +406,15 @@ export default function DataGrid({
         </button>
         <MenuCetak onBA={bukaModalMassal} onSlip={handleSlipGaji} />
         <button
+          onClick={handleSimpanRiwayat}
+          className={`${TOMBOL_SEKUNDER} sm:ml-auto`}
+          title="Simpan rekap ini ke tab Riwayat tanpa membuat file Excel"
+        >
+          {sesi.diriwayat ? "✓ Tersimpan di Riwayat" : "Simpan ke Riwayat"}
+        </button>
+        <button
           onClick={() => setPreview(true)}
-          className="w-full rounded bg-green-600 px-5 py-2 text-sm font-bold text-white shadow hover:bg-green-700 sm:ml-auto sm:w-auto"
+          className="w-full rounded bg-green-600 px-5 py-2 text-sm font-bold text-white shadow hover:bg-green-700 sm:w-auto"
         >
           Preview &amp; Export Excel
         </button>
