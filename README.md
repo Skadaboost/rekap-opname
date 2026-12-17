@@ -50,7 +50,14 @@ tampil sebagai kartu per pekerja.
      **Riwayat Rekap** (ringkasan per periode dan tren lembur). Dari Riwayat,
      slip gaji periode lama bisa di-download lagi (semua pekerja lewat tombol
      "Slip Gaji", atau per pekerja dari "Detail") memakai tarif dan rekening
-     yang tersimpan saat export.
+     yang tersimpan saat export. File **Excel** periode itu juga bisa
+     di-download ulang (tombol "Excel"), sama persis dengan saat export, karena
+     absen harian ikut disimpan. Riwayat yang tersimpan sebelum fitur ini hanya
+     berisi total, jadi Excel-nya dibuat dengan upload ulang PDF-nya.
+     Di "Detail", klik nama pekerja untuk melihat **rincian per tanggal**: jam
+     masuk/pulang hasil scan, status absen, kartu Amano, edit manual (beserta
+     nilai semula), dan alasan Berita Acara. Alasan BA yang dicetak setelah
+     export langsung ikut tercatat di Riwayat periode itu.
 6. **Backup**. Di tab Pengaturan, "Download Backup" menyimpan master pekerja,
    pengaturan, dan riwayat dalam satu file. File backup lama (hanya master) tetap bisa di-restore.
 

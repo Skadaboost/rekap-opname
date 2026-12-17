@@ -35,13 +35,15 @@ export default function ModalBeritaAcara({
   onCetak,
 }) {
   const { info } = useFeedback();
-  // Catatan di kartu Amano (mis. "APK ERROR") dipakai sebagai alasan awal.
+  // Alasan BA yang pernah dicetak, atau catatan kartu Amano (mis. "APK ERROR"),
+  // dipakai sebagai alasan awal.
   const [items, setItems] = useState(() =>
     initialItems.map((it) => {
       const absen = rekapData.find((p) => p.nama === it.nama)?.absen || {};
       const alasan = {};
       Object.entries(absen).forEach(([t, h]) => {
-        if (h.amano?.catatan) alasan[t] = h.amano.catatan;
+        const awal = h.alasanBA || h.amano?.catatan;
+        if (awal) alasan[t] = awal;
       });
       return { ...it, alasan };
     }),

@@ -53,3 +53,45 @@ test("riwayat lama (tanpa tarif) memakai Master dan melaporkan selisih", () => {
   hasil = gajiDariRiwayat(lama, [{ ...db[0], upahHarian: 120000 }], P);
   assert.deepEqual(hasil.selisih, ["Andi"]);
 });
+
+test("Excel dari riwayat sama dengan Excel saat export, walau Master berubah", async () => {
+  const { buildWorkbook, SHEET_ABSEN, SHEET_REKAP } = await import("../src/utils/exportExcel.js");
+  const { dataExcelRiwayat } = await import("../src/utils/riwayat.js");
+  const { applyAmano, applyEdit } = await import("../src/utils/rekap.js");
+  let andi = applyEdit(rekap[0], "02-12-2026", "L", "3");
+  andi = applyAmano(andi, "01-12-2026", { pulang: "18:00", catatan: "APK ERROR" }, P);
+  const data = [andi];
+  const dbJ = [{ ...db[0], jabatan: "Checker" }];
+  const opsi = { tanggalCetak: new Date(2026, 11, 17) };
+
+  const nilai = (c) => (c.value && typeof c.value === "object" && "result" in c.value ? c.value.result : c.value);
+  const isiSheet = (wb, nama) => {
+    const out = [];
+    wb.getWorksheet(nama).eachRow((row, r) =>
+      row.eachCell((c, k) => out.push([r, k, nilai(c) instanceof Date ? +nilai(c) : nilai(c), c.note ?? null])),
+    );
+    return out;
+  };
+
+  const asli = buildWorkbook(tgl, data, dbJ, P, opsi).wb;
+  const entri = buatEntriRiwayat(tgl, data, dbJ, P);
+  const tersimpan = JSON.parse(JSON.stringify(entri)); // seperti dari localStorage
+
+  // Master & pengaturan sesudahnya berubah
+  const P2 = { ...P, nominalUM: 20000 };
+  const x = dataExcelRiwayat(tersimpan, P2);
+  assert.ok(x);
+  const ulang = buildWorkbook(x.tanggalList, x.rekapData, x.pekerjaDB, x.pengaturan, opsi).wb;
+
+  assert.deepEqual(isiSheet(ulang, SHEET_ABSEN), isiSheet(asli, SHEET_ABSEN));
+  assert.deepEqual(isiSheet(ulang, SHEET_REKAP), isiSheet(asli, SHEET_REKAP));
+});
+
+test("riwayat lama tanpa absen harian: Excel tidak bisa dibuat ulang", async () => {
+  const { dataExcelRiwayat } = await import("../src/utils/riwayat.js");
+  const lama = {
+    id: "x", periode: "1–2 Des 2026", tanggalAwal: "01-12-2026", tanggalAkhir: "02-12-2026",
+    pekerja: [{ nama: "Andi", unit: "ALAT", H: 2, L: 7, UM: 2, jumlah: 404000 }], total: 404000,
+  };
+  assert.equal(dataExcelRiwayat(lama, P), null);
+});

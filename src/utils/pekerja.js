@@ -28,6 +28,17 @@ export const findPekerja = (pekerjaDB, nama) => {
   return pekerjaDB.find((p) => normalizeNama(p.nama) === key);
 };
 
+// Indeks nama (dinormalisasi) -> data Master, untuk pencarian cepat banyak nama.
+// Sama seperti findPekerja: bila ada nama kembar, yang pertama dipakai.
+export const buatIndexPekerja = (pekerjaDB) => {
+  const index = new Map();
+  pekerjaDB.forEach((p) => {
+    const key = normalizeNama(p.nama);
+    if (key && !index.has(key)) index.set(key, p);
+  });
+  return index;
+};
+
 // Satu-satunya sumber nama unit kerja, dipakai di tabel, Excel, dan Berita Acara.
 export const getUnitKerja = (dbItem, unitDefault = "WORKSHOP") =>
   String(dbItem?.unitKerja || unitDefault || "")
