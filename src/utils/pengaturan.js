@@ -21,6 +21,10 @@ export const DEFAULT_PENGATURAN = {
   // Peringatan lembur: lebih dari X jam per hari, dan berturut-turut Y hari kerja.
   batasLemburHarian: 6,
   batasHariBeruntun: 3,
+  // Cek Peraturan (hanya informasi, tidak mengubah perhitungan upah):
+  // sistem hari kerja (6 atau 5 hari/minggu) dan UMK bulanan (0 = tidak dicek).
+  hariKerjaSeminggu: 6,
+  umk: 0,
   ttdPersonaliaNama: "Hadid I",
   ttdPersonaliaJabatan: "Personalia",
   ttdLogistikNama: "Roby Supriyatna",
@@ -41,6 +45,8 @@ const NUMBER_FIELDS = [
   "batasShiftMalam",
   "batasLemburHarian",
   "batasHariBeruntun",
+  "hariKerjaSeminggu",
+  "umk",
 ];
 
 export const normalizePengaturan = (raw) => {
@@ -56,6 +62,7 @@ export const normalizePengaturan = (raw) => {
       hasil[key] = String(raw[key]);
     }
   }
+  hasil.hariKerjaSeminggu = hasil.hariKerjaSeminggu === 5 ? 5 : 6;
   return hasil;
 };
 

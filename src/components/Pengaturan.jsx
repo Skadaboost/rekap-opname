@@ -50,6 +50,22 @@ const GRUP = [
     ],
   },
   {
+    judul: "Cek Peraturan Ketenagakerjaan",
+    keterangan:
+      "Hanya untuk fitur Cek Peraturan (informasi). Tidak mengubah perhitungan upah, Excel, maupun slip gaji.",
+    fields: [
+      {
+        key: "hariKerjaSeminggu",
+        label: "Sistem hari kerja",
+        options: [
+          [6, "6 hari/minggu (upah sebulan = upah harian × 25)"],
+          [5, "5 hari/minggu (upah sebulan = upah harian × 21)"],
+        ],
+      },
+      { key: "umk", label: "UMK bulanan (Rp, 0 = tidak dicek)", type: "number" },
+    ],
+  },
+  {
     judul: "Tanda Tangan",
     fields: [
       { key: "ttdPersonaliaNama", label: "Personalia - Nama" },
@@ -116,22 +132,37 @@ export default function Pengaturan({ pengaturan, onSave, onBackup, onRestore }) 
         {GRUP.map((g) => (
           <fieldset key={g.judul} className="rounded-lg bg-white p-5 shadow">
             <legend className="sr-only">{g.judul}</legend>
-            <h3 className="mb-3 font-bold text-gray-800">{g.judul}</h3>
+            <h3 className={`font-bold text-gray-800 ${g.keterangan ? "" : "mb-3"}`}>{g.judul}</h3>
+            {g.keterangan && <p className="mb-3 mt-0.5 text-xs text-gray-500">{g.keterangan}</p>}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {g.fields.map(({ key, label, type, max, wide, optional, placeholder }) => (
+              {g.fields.map(({ key, label, type, max, wide, optional, placeholder, options }) => (
                 <label key={key} className={`block ${wide ? "md:col-span-2" : ""}`}>
                   <span className="block text-sm font-medium text-gray-700">{label}</span>
-                  <input
-                    type={type || "text"}
-                    min={type === "number" ? 0 : undefined}
-                    max={max}
-                    step={type === "number" ? "any" : undefined}
-                    required={!optional}
-                    placeholder={placeholder}
-                    className="mt-1 w-full rounded border p-2 outline-none focus:ring-2 focus:ring-blue-500"
-                    value={form[key]}
-                    onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                  />
+                  {options ? (
+                    <select
+                      className="mt-1 w-full rounded border bg-white p-2 outline-none focus:ring-2 focus:ring-blue-500"
+                      value={form[key]}
+                      onChange={(e) => setForm({ ...form, [key]: Number(e.target.value) })}
+                    >
+                      {options.map(([v, teks]) => (
+                        <option key={v} value={v}>
+                          {teks}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type={type || "text"}
+                      min={type === "number" ? 0 : undefined}
+                      max={max}
+                      step={type === "number" ? "any" : undefined}
+                      required={!optional}
+                      placeholder={placeholder}
+                      className="mt-1 w-full rounded border p-2 outline-none focus:ring-2 focus:ring-blue-500"
+                      value={form[key]}
+                      onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                    />
+                  )}
                 </label>
               ))}
             </div>

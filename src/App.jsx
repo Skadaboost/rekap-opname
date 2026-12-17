@@ -225,6 +225,7 @@ function App() {
               sesi={sesi}
               pekerjaDB={pekerjaDB}
               pengaturan={pengaturan}
+              riwayat={riwayat}
               onRekapChange={handleRekapChange}
               onReset={handleReset}
               onSimpanPekerja={handleSimpanPekerja}

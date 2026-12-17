@@ -16,6 +16,8 @@ import ModalBeritaAcara from "./ModalBeritaAcara";
 import ModalKartuAmano from "./ModalKartuAmano";
 import ModalPekerjaBaru from "./ModalPekerjaBaru";
 import ModalPreviewRekap from "./ModalPreviewRekap";
+import ModalKepatuhan from "./ModalKepatuhan";
+import { buatPenghitungKepatuhan } from "../utils/kepatuhan";
 import { BarisTabel, KartuPekerja } from "./BarisRekap";
 import { KANAN_UM, infoHari, stickyKanan } from "../utils/tabelRekap";
 
@@ -71,6 +73,7 @@ export default function DataGrid({
   sesi,
   pekerjaDB,
   pengaturan,
+  riwayat = [],
   onRekapChange,
   onReset,
   onSimpanPekerja,
@@ -85,6 +88,7 @@ export default function DataGrid({
   const [modalAmano, setModalAmano] = useState(false);
   const [modalPekerja, setModalPekerja] = useState(false);
   const [preview, setPreview] = useState(false);
+  const [modalKepatuhan, setModalKepatuhan] = useState(false);
   const [sel, setSel] = useState(null); // { nama, tgl } sel yang dipilih
   const [kartuBuka, setKartuBuka] = useState(null); // nama pekerja yang rinciannya dibuka (HP)
 
@@ -135,6 +139,11 @@ export default function DataGrid({
         [STATUS.TANPA_PULANG, STATUS.TANPA_MASUK, STATUS.TANPA_SCAN].includes(p.absen[t]?.status),
       ).length,
     0,
+  );
+  const [hitungKepatuhan] = useState(buatPenghitungKepatuhan);
+  const kepatuhan = useMemo(
+    () => hitungKepatuhan({ rekapData, tanggalList, pekerjaDB, pengaturan, riwayat }),
+    [hitungKepatuhan, rekapData, tanggalList, pekerjaDB, pengaturan, riwayat],
   );
   const validasi = sesi.ringkasan ? bandingkanHeader(sesi.header, sesi.ringkasan) : null;
 
@@ -266,6 +275,15 @@ export default function DataGrid({
         `Lembur di atas ${pengaturan.batasLemburHarian} jam selama ${pengaturan.batasHariBeruntun} hari kerja ` +
         `berturut-turut atau lebih. Periksa kebenaran scan dan kondisi pekerja (K3).`,
       detail: lemburBeruntun.map((p) => `${p.nama} (${cekLembur[p.nama].beruntunMaks} hari)`).join(", "),
+    });
+  }
+  // Cek peraturan ketenagakerjaan: hanya informasi, tidak memengaruhi upah/export.
+  if (kepatuhan.jumlahCatatan > 0) {
+    tugas.push({
+      jenis: "info",
+      teks: `${kepatuhan.jumlahCatatan} catatan peraturan ketenagakerjaan (batas lembur, upah lembur, UMK, atau harian lepas).`,
+      detail: "Hanya informasi, tidak mengubah perhitungan upah.",
+      aksi: { label: "Cek Peraturan", onClick: () => setModalKepatuhan(true) },
     });
   }
   const peringatan = tugas
@@ -405,6 +423,12 @@ export default function DataGrid({
           )}
         </button>
         <MenuCetak onBA={bukaModalMassal} onSlip={handleSlipGaji} />
+        <button onClick={() => setModalKepatuhan(true)} className={TOMBOL_SEKUNDER} title="Bandingkan dengan peraturan ketenagakerjaan (hanya informasi)">
+          Cek Peraturan
+          {kepatuhan.jumlahCatatan > 0 && (
+            <span className="ml-1.5 rounded-full bg-slate-500 px-1.5 py-0.5 text-xs font-bold text-white">{kepatuhan.jumlahCatatan}</span>
+          )}
+        </button>
         <button
           onClick={handleSimpanRiwayat}
           className={`${TOMBOL_SEKUNDER} sm:ml-auto`}
@@ -538,6 +562,10 @@ export default function DataGrid({
           onClose={() => setPreview(false)}
           onExport={handleExportExcel}
         />
+      )}
+
+      {modalKepatuhan && (
+        <ModalKepatuhan hasil={kepatuhan} umk={Number(pengaturan.umk) || 0} onClose={() => setModalKepatuhan(false)} />
       )}
 
       {modalAmano && (
