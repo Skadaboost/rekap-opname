@@ -1,14 +1,12 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { generateBeritaAcara, generateBeritaAcaraMassal } from "../utils/exportDoc";
-import { findPekerja, getUnitKerja } from "../utils/pekerja";
+import { buatIndexPekerja, getUnitKerja, normalizeNama } from "../utils/pekerja";
 import {
-  LABEL_STATUS,
   STATUS,
   applyAmano,
   applyEdit,
   bandingkanHeader,
   cekLemburBerlebih,
-  hitungTotal,
 } from "../utils/rekap";
 import { jenisHari, namaHari, parseHariLibur } from "../utils/kalender";
 import { labelPeriode } from "../utils/sesi";
@@ -18,32 +16,13 @@ import ModalBeritaAcara from "./ModalBeritaAcara";
 import ModalKartuAmano from "./ModalKartuAmano";
 import ModalPekerjaBaru from "./ModalPekerjaBaru";
 import ModalPreviewRekap from "./ModalPreviewRekap";
-
-const infoHari = (hari, tgl, jenis) => {
-  const baris = [`${namaHari(tgl)}, ${tgl}${jenis ? ` (${jenis})` : ""}`];
-  if (!hari || !hari.status) baris.push("Tidak ada data presensi");
-  else {
-    baris.push(`Masuk ${hari.jamMasuk || "-"}`, `Pulang ${hari.jamPulang || "-"}`);
-    if (LABEL_STATUS[hari.status]) baris.push(LABEL_STATUS[hari.status]);
-    if (hari.amano) {
-      baris.push(
-        `Kartu Amano: masuk ${hari.amano.jamMasuk || "-"}, pulang ${hari.amano.jamPulang || "-"}` +
-          (hari.amano.catatan ? ` (${hari.amano.catatan})` : ""),
-      );
-    }
-  }
-  if (hari?.diedit) baris.push(`Diedit manual (PDF: H ${hari.asli?.H}, L ${hari.asli?.L})`);
-  return baris;
-};
+import { BarisTabel, KartuPekerja } from "./BarisRekap";
+import { KANAN_UM, infoHari, stickyKanan } from "../utils/tabelRekap";
 
 const formatWaktu = (iso) =>
   iso
     ? new Date(iso).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
     : "";
-
-// Lebar kolom total yang menempel di kanan tabel (px).
-const W = { hari: 52, lembur: 60, um: 48, ba: 84 };
-const KANAN = { ba: 0, um: W.ba, lembur: W.ba + W.um, hari: W.ba + W.um + W.lembur };
 
 const TOMBOL_SEKUNDER =
   "rounded border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50";
@@ -108,29 +87,44 @@ export default function DataGrid({
   const [sel, setSel] = useState(null); // { nama, tgl } sel yang dipilih
   const [kartuBuka, setKartuBuka] = useState(null); // nama pekerja yang rinciannya dibuka (HP)
 
-  const liburSet = parseHariLibur(pengaturan.hariLibur);
-  const jenisPerTanggal = Object.fromEntries(tanggalList.map((t) => [t, jenisHari(t, liburSet)]));
+  const jenisPerTanggal = useMemo(() => {
+    const liburSet = parseHariLibur(pengaturan.hariLibur);
+    return Object.fromEntries(tanggalList.map((t) => [t, jenisHari(t, liburSet)]));
+  }, [tanggalList, pengaturan.hariLibur]);
 
-  // Info master dihitung ulang setiap render, jadi perubahan Master Pekerja
-  // (unit, hak UM, upah) langsung terlihat di tabel.
+  // Info master selalu dibaca dari Master terbaru, jadi perubahan Master Pekerja
+  // (unit, hak UM, upah) langsung terlihat di tabel. Indeks nama dibuat sekali
+  // per perubahan Master, bukan dicari ulang di setiap baris.
+  const indexDB = useMemo(() => buatIndexPekerja(pekerjaDB), [pekerjaDB]);
+  const cariDB = (nama) => indexDB.get(normalizeNama(nama));
   const infoPekerja = (nama) => {
-    const db = findPekerja(pekerjaDB, nama);
+    const db = cariDB(nama);
     return { db, unit: getUnitKerja(db, pengaturan.unitDefault), hakUM: Boolean(db?.statusUM) };
   };
 
-  const belumTerdaftar = rekapData.filter((p) => !findPekerja(pekerjaDB, p.nama)).map((p) => p.nama);
+  const belumTerdaftar = rekapData.filter((p) => !cariDB(p.nama)).map((p) => p.nama);
   const upahKosong = rekapData
-    .map((p) => findPekerja(pekerjaDB, p.nama))
+    .map((p) => cariDB(p.nama))
     .filter((db) => db && (!Number(db.upahHarian) || !Number(db.upahLembur)));
   const jumlahPerluCek = rekapData.reduce(
     (n, p) => n + tanggalList.filter((t) => p.absen[t]?.status === STATUS.SHIFT_MALAM).length,
     0,
   );
+  // Hasil cek lembur per pekerja disimpan selama data pekerja itu tidak berubah,
+  // agar baris lain tidak ikut digambar ulang.
+  const { batasLemburHarian, batasHariBeruntun } = pengaturan;
+  const [cacheLembur, setCacheLembur] = useState(() => ({ kunci: null, map: new WeakMap() }));
+  const kunciLembur = `${tanggalList.join()}|${batasLemburHarian}|${batasHariBeruntun}`;
+  if (cacheLembur.kunci !== kunciLembur) setCacheLembur({ kunci: kunciLembur, map: new WeakMap() });
   const cekLembur = Object.fromEntries(
-    rekapData.map((p) => [
-      p.nama,
-      cekLemburBerlebih(p, tanggalList, pengaturan.batasLemburHarian, pengaturan.batasHariBeruntun),
-    ]),
+    rekapData.map((p) => {
+      let hasil = cacheLembur.kunci === kunciLembur ? cacheLembur.map.get(p) : undefined;
+      if (!hasil) {
+        hasil = cekLemburBerlebih(p, tanggalList, batasLemburHarian, batasHariBeruntun);
+        if (cacheLembur.kunci === kunciLembur) cacheLembur.map.set(p, hasil);
+      }
+      return [p.nama, hasil];
+    }),
   );
   const lemburBeruntun = rekapData.filter((p) => cekLembur[p.nama].peringatanBeruntun);
   const belumAmano = rekapData.reduce(
@@ -143,8 +137,15 @@ export default function DataGrid({
   );
   const validasi = sesi.ringkasan ? bandingkanHeader(sesi.header, sesi.ringkasan) : null;
 
-  const handleInputChange = (nama, tanggal, field, value) =>
-    onRekapChange(rekapData.map((p) => (p.nama === nama ? applyEdit(p, tanggal, field, value) : p)));
+  // Callback stabil (tidak dibuat ulang tiap render) agar baris yang tidak
+  // berubah tidak ikut digambar ulang.
+  const handleInputChange = useCallback(
+    (nama, tanggal, field, value) =>
+      onRekapChange((list) => list.map((p) => (p.nama === nama ? applyEdit(p, tanggal, field, value) : p))),
+    [onRekapChange],
+  );
+  const pilihSel = useCallback((nama, tgl) => setSel({ nama, tgl }), []);
+  const toggleKartu = useCallback((nama) => setKartuBuka((b) => (b === nama ? null : nama)), []);
 
   // --- Kartu Amano ---
   const handleSimpanAmano = (isian) => {
@@ -185,11 +186,14 @@ export default function DataGrid({
   };
 
   // --- Berita Acara ---
-  const bukaModalIndividu = (pekerja, unit) =>
-    setModal({
-      judul: `Berita Acara: ${pekerja.nama}`,
-      items: [{ nama: pekerja.nama, unitKerja: unit, selectedTgl: [...pekerja.tglBermasalah] }],
-    });
+  const bukaModalIndividu = useCallback(
+    (pekerja, unit) =>
+      setModal({
+        judul: `Berita Acara: ${pekerja.nama}`,
+        items: [{ nama: pekerja.nama, unitKerja: unit, selectedTgl: [...pekerja.tglBermasalah] }],
+      }),
+    [],
+  );
 
   const bukaModalMassal = () => {
     const items = rekapData
@@ -315,45 +319,7 @@ export default function DataGrid({
     );
   }
 
-  // --- Sel tabel ---
-  const warnaSel = (pekerja, tgl) => {
-    const hari = pekerja.absen[tgl];
-    if (hari?.status === STATUS.KARTU_AMANO) return "bg-teal-100";
-    if (pekerja.tglBermasalah.includes(tgl)) return "bg-red-100";
-    if (hari?.status === STATUS.SHIFT_MALAM) return "bg-amber-100";
-    if (jenisPerTanggal[tgl]) return "bg-gray-200";
-    return "";
-  };
-  const kelasDiedit = (hari, f) =>
-    hari?.diedit && hari.asli && (hari[f] || 0) !== hari.asli[f] ? "!text-purple-700 font-bold" : "";
-
-  const inputSel = (pekerja, tgl, field, extra = "") => {
-    const hari = pekerja.absen[tgl];
-    const lembur = field === "L";
-    const lebih = lembur && cekLembur[pekerja.nama].hariMelebihi.includes(tgl);
-    return (
-      <input
-        type="number"
-        min="0"
-        max={lembur ? 24 : 1}
-        step="0.5"
-        inputMode="decimal"
-        aria-label={`${lembur ? "Lembur" : "Hadir"} ${pekerja.nama} ${tgl}`}
-        className={`h-8 w-8 border-0 bg-transparent p-0 text-center text-sm font-medium focus:ring-2 focus:ring-blue-500 ${
-          lembur ? (lebih ? "font-bold text-orange-600" : "text-blue-700") : "text-gray-900"
-        } ${kelasDiedit(hari, field)} ${extra}`}
-        value={hari?.[field] ? hari[field] : ""}
-        onFocus={() => setSel({ nama: pekerja.nama, tgl })}
-        onChange={(e) => handleInputChange(pekerja.nama, tgl, field, e.target.value)}
-      />
-    );
-  };
-
   const selPekerja = sel && rekapData.find((p) => p.nama === sel.nama);
-  const stickyKanan = (key, extra = "") => ({
-    className: `sticky z-10 ${extra}`,
-    style: { right: KANAN[key], width: W[key], minWidth: W[key] },
-  });
 
   const langkah2Beres = siap;
   const keteranganLangkah = {
@@ -488,7 +454,7 @@ export default function DataGrid({
               <th
                 colSpan={3}
                 className="sticky z-20 border-b border-l-2 border-l-yellow-300 bg-yellow-100 px-2 py-1 text-center text-xs font-extrabold text-gray-900"
-                style={{ right: KANAN.um }}
+                style={{ right: KANAN_UM }}
               >
                 TOTAL
               </th>
@@ -509,117 +475,41 @@ export default function DataGrid({
             </tr>
           </thead>
           <tbody>
-            {rekapData.map((pekerja) => {
-              const { db, unit, hakUM } = infoPekerja(pekerja.nama);
-              const total = hitungTotal(pekerja, tanggalList, hakUM);
-              const dipilih = sel?.nama === pekerja.nama;
-              return (
-                <tr key={pekerja.nama} className="group">
-                  <td
-                    className={`sticky left-0 z-10 whitespace-nowrap border-b border-r px-3 py-1.5 font-semibold text-gray-900 ${dipilih ? "bg-blue-50" : "bg-white group-hover:bg-blue-50"}`}
-                    title={db ? `Unit: ${unit}` : "Belum terdaftar di Master Pekerja"}
-                  >
-                    {pekerja.nama}
-                    {!db && <span className="ml-1 text-amber-600" aria-label="belum di Master">⚠</span>}
-                    <div className="text-[11px] font-normal text-gray-500">{db ? unit : "Belum di Master"}</div>
-                  </td>
-                  {tanggalList.map((tgl) => {
-                    const warna = warnaSel(pekerja, tgl);
-                    const aktif = dipilih && sel.tgl === tgl ? "ring-2 ring-inset ring-blue-400" : "";
-                    return (
-                      <Fragment key={tgl + "val"}>
-                        <td className={`border-b border-r p-0 text-center ${warna} ${aktif}`}>{inputSel(pekerja, tgl, "H")}</td>
-                        <td className={`border-b border-r p-0 text-center ${warna || "bg-blue-50/30"} ${aktif}`}>{inputSel(pekerja, tgl, "L")}</td>
-                      </Fragment>
-                    );
-                  })}
-                  <td {...stickyKanan("hari", "border-b border-l-2 border-l-yellow-300 bg-yellow-50 text-center font-bold")}>{total.H}</td>
-                  <td {...stickyKanan("lembur", "border-b bg-yellow-50 text-center font-bold text-blue-700")}>{total.L}</td>
-                  <td {...stickyKanan("um", "border-b bg-yellow-50 text-center font-bold text-green-700")}>{total.UM}</td>
-                  <td {...stickyKanan("ba", "border-b border-l bg-white text-center")}>
-                    <button
-                      onClick={() => bukaModalIndividu(pekerja, unit)}
-                      className={`rounded px-2 py-1 text-xs font-bold ${
-                        pekerja.tglBermasalah.length > 0
-                          ? "bg-red-100 text-red-700 hover:bg-red-200"
-                          : "text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                      }`}
-                      title={pekerja.tglBermasalah.length > 0 ? `${pekerja.tglBermasalah.length} tanggal bermasalah` : "Tidak ada absen bermasalah"}
-                    >
-                      Buat{pekerja.tglBermasalah.length > 0 ? ` (${pekerja.tglBermasalah.length})` : ""}
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
+            {rekapData.map((pekerja) => (
+              <BarisTabel
+                key={pekerja.nama}
+                pekerja={pekerja}
+                tanggalList={tanggalList}
+                jenisPerTanggal={jenisPerTanggal}
+                {...infoPekerja(pekerja.nama)}
+                hariMelebihi={cekLembur[pekerja.nama].hariMelebihi}
+                selTgl={sel?.nama === pekerja.nama ? sel.tgl : null}
+                onUbah={handleInputChange}
+                onPilih={pilihSel}
+                onBA={bukaModalIndividu}
+              />
+            ))}
           </tbody>
         </table>
       </div>
 
       {/* Kartu per pekerja (HP) */}
       <div className="space-y-2 md:hidden">
-        {rekapData.map((pekerja) => {
-          const { db, unit, hakUM } = infoPekerja(pekerja.nama);
-          const total = hitungTotal(pekerja, tanggalList, hakUM);
-          const buka = kartuBuka === pekerja.nama;
-          return (
-            <div key={pekerja.nama} className="rounded-lg bg-white shadow">
-              <button
-                onClick={() => setKartuBuka(buka ? null : pekerja.nama)}
-                aria-expanded={buka}
-                className="flex w-full items-center justify-between gap-3 p-4 text-left"
-              >
-                <div className="min-w-0">
-                  <div className="font-semibold text-gray-900">
-                    {pekerja.nama} {!db && <span className="text-amber-600">⚠</span>}
-                  </div>
-                  <div className="text-xs text-gray-500">
-                    {db ? unit : "Belum di Master"}
-                    {pekerja.tglBermasalah.length > 0 && (
-                      <span className="ml-2 font-semibold text-red-600">{pekerja.tglBermasalah.length} hari bermasalah</span>
-                    )}
-                  </div>
-                </div>
-                <div className="flex shrink-0 gap-3 text-center text-xs">
-                  <div><div className="text-base font-bold">{total.H}</div>hari</div>
-                  <div><div className="text-base font-bold text-blue-700">{total.L}</div>lembur</div>
-                  <div><div className="text-base font-bold text-green-700">{total.UM}</div>UM</div>
-                  <span className="self-center text-gray-400">{buka ? "▴" : "▾"}</span>
-                </div>
-              </button>
-              {buka && (
-                <div className="border-t px-4 pb-4">
-                  <ul className="divide-y">
-                    {tanggalList.map((tgl) => {
-                      const hari = pekerja.absen[tgl];
-                      const [judul, ...ket] = infoHari(hari, tgl, jenisPerTanggal[tgl]);
-                      return (
-                        <li key={tgl} className={`-mx-4 flex items-center gap-2 px-4 py-2 ${warnaSel(pekerja, tgl)}`}>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-sm font-medium text-gray-900">{judul}</div>
-                            <div className="truncate text-xs text-gray-600">{ket.join(" · ")}</div>
-                          </div>
-                          <label className="flex items-center gap-1 text-xs text-gray-500">
-                            H {inputSel(pekerja, tgl, "H", "rounded border bg-white/70")}
-                          </label>
-                          <label className="flex items-center gap-1 text-xs text-gray-500">
-                            L {inputSel(pekerja, tgl, "L", "rounded border bg-white/70")}
-                          </label>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  <button
-                    onClick={() => bukaModalIndividu(pekerja, unit)}
-                    className="mt-3 w-full rounded border border-red-300 bg-red-50 py-2 text-sm font-bold text-red-700"
-                  >
-                    Buat Berita Acara
-                  </button>
-                </div>
-              )}
-            </div>
-          );
-        })}
+        {rekapData.map((pekerja) => (
+          <KartuPekerja
+            key={pekerja.nama}
+            pekerja={pekerja}
+            tanggalList={tanggalList}
+            jenisPerTanggal={jenisPerTanggal}
+            {...infoPekerja(pekerja.nama)}
+            hariMelebihi={cekLembur[pekerja.nama].hariMelebihi}
+            buka={kartuBuka === pekerja.nama}
+            onToggle={toggleKartu}
+            onUbah={handleInputChange}
+            onPilih={pilihSel}
+            onBA={bukaModalIndividu}
+          />
+        ))}
       </div>
 
       {preview && (

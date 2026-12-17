@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 const loadPdfJs = async () => {
   const [pdfjsLib, worker] = await Promise.all([
     import("pdfjs-dist"),
-    import("pdfjs-dist/build/pdf.worker.mjs?url"),
+    import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
   ]);
   pdfjsLib.GlobalWorkerOptions.workerSrc = worker.default;
   return pdfjsLib;

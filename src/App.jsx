@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import FileUploader from "./components/FileUploader";
 import MasterPekerja from "./components/MasterPekerja";
 import DataGrid from "./components/DataGrid";
@@ -59,8 +59,18 @@ function App() {
     setSesi({ ...buildRekap(tokens, pengaturan), namaFile, dibuat: now, diubah: now });
   };
 
-  const handleRekapChange = (rekapData) =>
-    setSesi((s) => ({ ...s, rekapData, diubah: new Date().toISOString(), diexport: false }));
+  // Menerima daftar baru, atau fungsi (daftar lama -> daftar baru) agar
+  // callback di tabel bisa stabil.
+  const handleRekapChange = useCallback(
+    (ubah) =>
+      setSesi((s) => ({
+        ...s,
+        rekapData: typeof ubah === "function" ? ubah(s.rekapData) : ubah,
+        diubah: new Date().toISOString(),
+        diexport: false,
+      })),
+    [],
+  );
 
   const handleReset = async () => {
     if (
