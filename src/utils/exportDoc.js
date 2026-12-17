@@ -206,7 +206,6 @@ export const downloadDoc = (htmlBodyContent, fileName, judul = "Berita Acara") =
         table {
           border-collapse: collapse;
         }
-        .slip { page-break-inside: avoid; }
         .ba-page {
           page-break-inside: avoid;
         }
