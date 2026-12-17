@@ -1,4 +1,4 @@
-import{c as e,l as t,n,r,s as i,t as a,u as o}from"./index-DvwyvcV8.js";var s=`padding: 2px 6px; border: 1px solid black;`,c=`${s} text-align: right;`,l=e=>(Number(e)||0).toLocaleString(`id-ID`,{maximumFractionDigits:1}),u=(t,r,i=o)=>{let u=e,d=t.db.bank?`${u(t.db.bank)} - ${u(t.db.rekening)}${t.db.atasNama?` a/n ${u(t.db.atasNama)}`:``}`:`-`;return`
+import{c as e,l as t,n,r,s as i,t as a,u as o}from"./index-CZOZQyQZ.js";var s=`padding: 2px 6px; border: 1px solid black;`,c=`${s} text-align: right;`,l=e=>(Number(e)||0).toLocaleString(`id-ID`,{maximumFractionDigits:1}),u=(t,r,i=o)=>{let u=e,d=t.db.bank?`${u(t.db.bank)} - ${u(t.db.rekening)}${t.db.atasNama?` a/n ${u(t.db.atasNama)}`:``}`:`-`;return`
     <!-- Bingkai berupa tabel 1 sel: border <div> di Word berubah jadi border paragraf
          dan bisa hilang pada slip yang berurutan. -->
     <table class="slip" width="100%" style="width: 100%; border-collapse: collapse;">
