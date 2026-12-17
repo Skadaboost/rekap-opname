@@ -161,6 +161,8 @@ function App() {
         />
         <Riwayat
           riwayat={riwayat}
+          pekerjaDB={pekerjaDB}
+          pengaturan={pengaturan}
           onHapus={(id) => updateRiwayat(riwayat.filter((r) => r.id !== id))}
         />
         <Pengaturan pengaturan={pengaturan} onSave={updatePengaturan} />

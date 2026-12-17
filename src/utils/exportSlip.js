@@ -57,26 +57,33 @@ export const buildSlipHtml = (gaji, periodeText, pengaturan = DEFAULT_PENGATURAN
     <p style="margin: 0; line-height: 14px;">&nbsp;</p>`;
 };
 
+// Gabungkan slip (2 per halaman).
+export const gabungSlipHtml = (daftarGaji, periodeText, pengaturan) => {
+  const slips = daftarGaji.map((gaji) => buildSlipHtml(gaji, periodeText, pengaturan));
+  return slips
+    .map((slip, i) =>
+      i % 2 === 1 && i < slips.length - 1
+        ? slip + '<br clear="all" style="page-break-before: always; mso-break-type: section-break;" />'
+        : slip,
+    )
+    .join("");
+};
+
 export const buildSlipSemuaHtml = (tanggalList, rekapData, pekerjaDB, pengaturan) => {
   const periodeText =
     tanggalList.length > 0 ? `${tanggalList[0]} s.d. ${tanggalList[tanggalList.length - 1]}` : "";
-  const slips = hitungGajiSemua(rekapData, pekerjaDB, tanggalList, pengaturan).map(({ gaji }) =>
-    buildSlipHtml(gaji, periodeText, pengaturan),
-  );
-  // 2 slip per halaman
-  return {
-    periodeText,
-    html: slips
-      .map((slip, i) =>
-        i % 2 === 1 && i < slips.length - 1
-          ? slip + '<br clear="all" style="page-break-before: always; mso-break-type: section-break;" />'
-          : slip,
-      )
-      .join(""),
-  };
+  const daftar = hitungGajiSemua(rekapData, pekerjaDB, tanggalList, pengaturan).map(({ gaji }) => gaji);
+  return { periodeText, html: gabungSlipHtml(daftar, periodeText, pengaturan) };
 };
 
 export const generateSlipGaji = (tanggalList, rekapData, pekerjaDB, pengaturan) => {
   const { html, periodeText } = buildSlipSemuaHtml(tanggalList, rekapData, pekerjaDB, pengaturan);
   downloadDoc(html, `Slip_Gaji_${namaFileAman(periodeText)}.doc`, "Slip Gaji");
+};
+
+// Slip dari Riwayat Rekap: semua pekerja periode itu, atau satu pekerja (nama).
+export const generateSlipRiwayat = (daftarGaji, periodeText, pengaturan, nama) => {
+  const html = gabungSlipHtml(daftarGaji, periodeText, pengaturan);
+  const akhiran = nama ? `${namaFileAman(nama)}_` : "";
+  downloadDoc(html, `Slip_Gaji_${akhiran}${namaFileAman(periodeText)}.doc`, "Slip Gaji");
 };
