@@ -1,52 +1,57 @@
 import { useState } from "react";
-import * as pdfjsLib from "pdfjs-dist";
-import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.mjs?url"; // <-- Tambahkan baris ini
 
-// Gunakan worker lokal bawaan paket NPM, bukan CDN
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+// pdf.js cukup besar, jadi baru dimuat saat file dipilih.
+const loadPdfJs = async () => {
+  const [pdfjsLib, worker] = await Promise.all([
+    import("pdfjs-dist"),
+    import("pdfjs-dist/build/pdf.worker.mjs?url"),
+  ]);
+  pdfjsLib.GlobalWorkerOptions.workerSrc = worker.default;
+  return pdfjsLib;
+};
 
 export default function FileUploader({ onDataExtracted }) {
   const [isProcessing, setIsProcessing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   const handleFileUpload = async (e) => {
-    const file = e.target.files[0];
+    const input = e.target;
+    const file = input.files[0];
     if (!file) return;
 
     setIsProcessing(true);
+    setErrorMsg("");
 
     try {
-      const fileReader = new FileReader();
+      const pdfjsLib = await loadPdfJs();
+      const data = new Uint8Array(await file.arrayBuffer());
+      const pdf = await pdfjsLib.getDocument({ data }).promise;
 
-      fileReader.onload = async function () {
-        const typedarray = new Uint8Array(this.result);
-        const pdf = await pdfjsLib.getDocument({ data: typedarray }).promise;
+      const fullTextArray = [];
+      for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+        const page = await pdf.getPage(pageNum);
+        const textContent = await page.getTextContent();
+        textContent.items.forEach((item) => {
+          const str = typeof item.str === "string" ? item.str.trim() : "";
+          if (str !== "") fullTextArray.push(str);
+        });
+      }
 
-        let fullTextArray = [];
+      if (fullTextArray.length === 0) {
+        throw new Error(
+          "PDF tidak berisi teks (kemungkinan hasil scan/gambar).",
+        );
+      }
 
-        // Looping untuk membaca setiap halaman PDF
-        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-          const page = await pdf.getPage(pageNum);
-          const textContent = await page.getTextContent();
-
-          // Mengambil teks dan membersihkan spasi kosong
-          const pageText = textContent.items
-            .map((item) => item.str.trim())
-            .filter((str) => str !== "");
-          fullTextArray = fullTextArray.concat(pageText);
-        }
-
-        // Tampilkan hasil mentah di console browser untuk inspeksi awal
-        console.log("Teks mentah PDF:", fullTextArray);
-
-        // Kirim data mentah ke komponen utama
-        if (onDataExtracted) onDataExtracted(fullTextArray);
-        setIsProcessing(false);
-      };
-
-      fileReader.readAsArrayBuffer(file);
+      onDataExtracted(fullTextArray);
     } catch (error) {
-      alert("Gagal memproses PDF: " + error);
+      console.error(error);
+      setErrorMsg(
+        "Gagal memproses PDF: " + (error?.message || String(error)),
+      );
+    } finally {
       setIsProcessing(false);
+      input.value = ""; // agar file yang sama bisa dipilih ulang
     }
   };
 
@@ -90,6 +95,11 @@ export default function FileUploader({ onDataExtracted }) {
             ></path>
           </svg>
           Membongkar data presensi dari PDF...
+        </div>
+      )}
+      {errorMsg && (
+        <div className="mt-4 p-3 rounded bg-red-50 border border-red-200 text-sm text-red-700">
+          {errorMsg}
         </div>
       )}
     </div>

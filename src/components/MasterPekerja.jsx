@@ -1,106 +1,86 @@
 import { useState, useRef } from "react";
-import { saveAs } from "file-saver";
+import {
+  FORM_PEKERJA_KOSONG,
+  normalizeNama,
+  sanitizePekerjaList,
+} from "../utils/pekerja";
 
-export default function MasterPekerja() {
-  const [pekerjaList, setPekerjaList] = useState(() => {
-    const savedData = localStorage.getItem("dataPekerja");
-    return savedData ? JSON.parse(savedData) : [];
-  });
-
-  const [formData, setFormData] = useState({
-    nama: "",
-    unitKerja: "WORKSHOP",
-    upahHarian: "",
-    upahLembur: "",
-    statusUM: false,
-    bank: "",
-    rekening: "",
-    atasNama: "",
-  });
-
+export default function MasterPekerja({ pekerjaList, onChange }) {
+  const [formData, setFormData] = useState(FORM_PEKERJA_KOSONG);
   const [editingId, setEditingId] = useState(null);
 
   // Referensi untuk input file tersembunyi (digunakan saat Import)
   const fileInputRef = useRef(null);
 
+  const resetForm = () => {
+    setEditingId(null);
+    setFormData(FORM_PEKERJA_KOSONG);
+  };
+
   const handleSimpan = (e) => {
     e.preventDefault();
-    let newData;
+    const dataBaru = {
+      ...formData,
+      nama: formData.nama.trim(),
+      unitKerja: formData.unitKerja.trim() || "WORKSHOP",
+      upahHarian: Number(formData.upahHarian) || 0,
+      upahLembur: Number(formData.upahLembur) || 0,
+    };
 
-    if (editingId !== null) {
-      newData = pekerjaList.map((p) =>
-        p.id === editingId ? { ...formData, id: editingId } : p,
+    // Nama dipakai untuk mencocokkan data PDF, jadi tidak boleh ganda.
+    const duplikat = pekerjaList.find(
+      (p) =>
+        p.id !== editingId &&
+        normalizeNama(p.nama) === normalizeNama(dataBaru.nama),
+    );
+    if (duplikat) {
+      alert(
+        `Nama "${dataBaru.nama}" sudah terdaftar di unit ${duplikat.unitKerja}. ` +
+          "Gunakan nama yang berbeda atau edit data yang sudah ada.",
       );
-      setEditingId(null);
-    } else {
-      newData = [...pekerjaList, { ...formData, id: Date.now() }];
+      return;
     }
 
-    setPekerjaList(newData);
-    localStorage.setItem("dataPekerja", JSON.stringify(newData));
+    const newData =
+      editingId !== null
+        ? pekerjaList.map((p) =>
+            p.id === editingId ? { ...dataBaru, id: editingId } : p,
+          )
+        : [...pekerjaList, { ...dataBaru, id: Date.now() }];
 
-    setFormData({
-      nama: "",
-      unitKerja: "WORKSHOP",
-      upahHarian: "",
-      upahLembur: "",
-      statusUM: false,
-      bank: "",
-      rekening: "",
-      atasNama: "",
-    });
+    onChange(newData);
+    resetForm();
   };
 
   const handleEdit = (pekerja) => {
     setEditingId(pekerja.id);
     setFormData({
-      nama: pekerja.nama || "",
-      unitKerja: pekerja.unitKerja || "WORKSHOP",
-      upahHarian: pekerja.upahHarian || "",
-      upahLembur: pekerja.upahLembur || "",
-      statusUM: pekerja.statusUM || false,
-      bank: pekerja.bank || "",
-      rekening: pekerja.rekening || "",
-      atasNama: pekerja.atasNama || "",
+      ...FORM_PEKERJA_KOSONG,
+      ...pekerja,
+      upahHarian: pekerja.upahHarian ?? "",
+      upahLembur: pekerja.upahLembur ?? "",
+      statusUM: Boolean(pekerja.statusUM),
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleBatalEdit = () => {
-    setEditingId(null);
-    setFormData({
-      nama: "",
-      unitKerja: "WORKSHOP",
-      upahHarian: "",
-      upahLembur: "",
-      statusUM: false,
-      bank: "",
-      rekening: "",
-      atasNama: "",
-    });
-  };
-
   const handleHapus = (id) => {
     if (window.confirm("Yakin ingin menghapus pekerja ini?")) {
-      const filteredData = pekerjaList.filter((p) => p.id !== id);
-      setPekerjaList(filteredData);
-      localStorage.setItem("dataPekerja", JSON.stringify(filteredData));
-      if (editingId === id) {
-        handleBatalEdit();
-      }
+      onChange(pekerjaList.filter((p) => p.id !== id));
+      if (editingId === id) resetForm();
     }
   };
 
   // --- FUNGSI EXPORT (BACKUP) ---
-  const handleExportBackup = () => {
+  const handleExportBackup = async () => {
     if (pekerjaList.length === 0) {
       alert("Tidak ada data pekerja untuk diexport!");
       return;
     }
-    const dataString = JSON.stringify(pekerjaList, null, 2);
-    const blob = new Blob([dataString], { type: "application/json" });
-
-    // Mendapatkan tanggal hari ini untuk nama file
+    const { saveAs } = await import("file-saver");
+    const blob = new Blob([JSON.stringify(pekerjaList, null, 2)], {
+      type: "application/json",
+    });
     const today = new Date().toISOString().split("T")[0];
     saveAs(blob, `Backup_Master_Pekerja_${today}.json`);
   };
@@ -112,24 +92,40 @@ export default function MasterPekerja() {
 
     const reader = new FileReader();
     reader.onload = (e) => {
+      let parsed;
       try {
-        const importedData = JSON.parse(e.target.result);
-        if (Array.isArray(importedData)) {
-          setPekerjaList(importedData);
-          localStorage.setItem("dataPekerja", JSON.stringify(importedData));
-          alert("Data Master Pekerja berhasil dipulihkan (Restore)!");
-        } else {
-          alert(
-            "Format file tidak valid. Pastikan Anda mengunggah file Backup (.json) yang benar.",
-          );
-        }
-      } catch (error) {
-        alert("Gagal membaca file. Pastikan file tidak rusak.");
+        parsed = JSON.parse(e.target.result);
+      } catch {
+        alert("Gagal membaca file. Pastikan file backup (.json) tidak rusak.");
+        return;
       }
+
+      const { data, errors } = sanitizePekerjaList(parsed);
+      if (data.length === 0) {
+        alert(
+          "Format file tidak valid. Pastikan Anda mengunggah file Backup (.json) yang benar." +
+            (errors.length ? "\n\n" + errors.slice(0, 5).join("\n") : ""),
+        );
+        return;
+      }
+
+      const pesan =
+        `Restore akan MENGGANTI ${pekerjaList.length} data pekerja saat ini ` +
+        `dengan ${data.length} data dari file.` +
+        (errors.length
+          ? `\n\n${errors.length} baris dilewati karena tidak valid:\n` +
+            errors.slice(0, 5).join("\n")
+          : "") +
+        "\n\nLanjutkan?";
+      if (!window.confirm(pesan)) return;
+
+      onChange(data);
+      resetForm();
+      alert("Data Master Pekerja berhasil dipulihkan (Restore)!");
     };
     reader.readAsText(file);
     // Reset nilai input agar bisa mengunggah file yang sama lagi jika diperlukan
-    event.target.value = null;
+    event.target.value = "";
   };
 
   const sortedPekerjaList = [...pekerjaList].sort((a, b) => {
@@ -160,7 +156,7 @@ export default function MasterPekerja() {
           </button>
 
           <button
-            onClick={() => fileInputRef.current.click()}
+            onClick={() => fileInputRef.current?.click()}
             className="px-4 py-2 bg-teal-600 text-white rounded hover:bg-teal-700 text-sm font-bold shadow transition-colors"
           >
             Import Data (Restore)
@@ -189,7 +185,7 @@ export default function MasterPekerja() {
           {editingId !== null && (
             <button
               type="button"
-              onClick={handleBatalEdit}
+              onClick={resetForm}
               className="text-sm text-red-600 hover:underline"
             >
               Batal Edit
@@ -317,7 +313,7 @@ export default function MasterPekerja() {
           {editingId !== null && (
             <button
               type="button"
-              onClick={handleBatalEdit}
+              onClick={resetForm}
               className="py-2 px-4 bg-gray-500 text-white rounded hover:bg-gray-600 font-medium transition-colors"
             >
               Batal

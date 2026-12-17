@@ -2,9 +2,25 @@ import { useState } from "react";
 import FileUploader from "./components/FileUploader";
 import MasterPekerja from "./components/MasterPekerja";
 import DataGrid from "./components/DataGrid";
+import Pengaturan from "./components/Pengaturan";
+import { loadPekerjaDB, savePekerjaDB } from "./utils/pekerja";
+import { loadPengaturan, savePengaturan } from "./utils/pengaturan";
 
 function App() {
   const [rawPdfData, setRawPdfData] = useState(null);
+  // State master & pengaturan disimpan di sini agar tabel rekap
+  // langsung ikut berubah ketika master pekerja / pengaturan diubah.
+  const [pekerjaDB, setPekerjaDB] = useState(() => loadPekerjaDB());
+  const [pengaturan, setPengaturan] = useState(() => loadPengaturan());
+
+  const updatePekerjaDB = (list) => {
+    setPekerjaDB(list);
+    savePekerjaDB(list);
+  };
+
+  const updatePengaturan = (data) => {
+    setPengaturan(savePengaturan(data));
+  };
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
@@ -18,17 +34,19 @@ function App() {
       </header>
 
       <main className="max-w-[95%] xl:max-w-7xl mx-auto px-2 md:px-6">
-        {/* Jika belum ada data PDF, tampilkan uploader. Jika ada, tampilkan tabel */}
         {!rawPdfData ? (
-          <FileUploader onDataExtracted={(data) => setRawPdfData(data)} />
+          <FileUploader onDataExtracted={setRawPdfData} />
         ) : (
           <DataGrid
             rawTextData={rawPdfData}
+            pekerjaDB={pekerjaDB}
+            pengaturan={pengaturan}
             onReset={() => setRawPdfData(null)}
           />
         )}
 
-        <MasterPekerja />
+        <MasterPekerja pekerjaList={pekerjaDB} onChange={updatePekerjaDB} />
+        <Pengaturan pengaturan={pengaturan} onSave={updatePengaturan} />
       </main>
     </div>
   );

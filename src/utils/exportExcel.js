@@ -1,107 +1,73 @@
 import ExcelJS from "exceljs";
-import { saveAs } from "file-saver";
+import { convertTerbilang } from "./terbilang.js";
+import { findPekerja, getUnitKerja } from "./pekerja.js";
+import { hitungTotal } from "./rekap.js";
+import { DEFAULT_PENGATURAN } from "./pengaturan.js";
 
-// --- FUNGSI HELPER: UBAH ANGKA JADI TEKS (TERBILANG) ---
-const angkaTerbilang = (nilai) => {
-  const huruf = [
-    "",
-    "Satu",
-    "Dua",
-    "Tiga",
-    "Empat",
-    "Lima",
-    "Enam",
-    "Tujuh",
-    "Delapan",
-    "Sembilan",
-    "Sepuluh",
-    "Sebelas",
-  ];
-  let hasil = "";
-  if (nilai < 12) hasil = " " + huruf[nilai];
-  else if (nilai < 20) hasil = angkaTerbilang(nilai - 10) + " Belas";
-  else if (nilai < 100)
-    hasil =
-      angkaTerbilang(Math.floor(nilai / 10)) +
-      " Puluh" +
-      angkaTerbilang(nilai % 10);
-  else if (nilai < 200) hasil = " Seratus" + angkaTerbilang(nilai - 100);
-  else if (nilai < 1000)
-    hasil =
-      angkaTerbilang(Math.floor(nilai / 100)) +
-      " Ratus" +
-      angkaTerbilang(nilai % 100);
-  else if (nilai < 2000) hasil = " Seribu" + angkaTerbilang(nilai - 1000);
-  else if (nilai < 1000000)
-    hasil =
-      angkaTerbilang(Math.floor(nilai / 1000)) +
-      " Ribu" +
-      angkaTerbilang(nilai % 1000);
-  else if (nilai < 1000000000)
-    hasil =
-      angkaTerbilang(Math.floor(nilai / 1000000)) +
-      " Juta" +
-      angkaTerbilang(nilai % 1000000);
-  else if (nilai < 1000000000000)
-    hasil =
-      angkaTerbilang(Math.floor(nilai / 1000000000)) +
-      " Milyar" +
-      angkaTerbilang(nilai % 1000000000);
-  return hasil;
+const BORDER_TIPIS = {
+  top: { style: "thin" },
+  left: { style: "thin" },
+  bottom: { style: "thin" },
+  right: { style: "thin" },
 };
 
-const convertTerbilang = (nilai) => {
-  if (nilai === 0) return "Nol Rupiah";
-  return angkaTerbilang(Math.round(nilai)).trim() + " Rupiah";
-};
+export const buildWorkbook = (
+  tanggalList,
+  rekapData,
+  pekerjaDB,
+  pengaturan = DEFAULT_PENGATURAN,
+) => {
+  const { unitDefault, nominalUM } = pengaturan;
 
-export const generateExcel = async (tanggalList, rekapData) => {
-  const savedData = localStorage.getItem("dataPekerja");
-  const pekerjaDB = savedData ? JSON.parse(savedData) : [];
-
-  // Urutkan berdasarkan Unit Kerja lalu Nama
-  const sortedRekapData = [...rekapData].sort((a, b) => {
-    const dbA =
-      pekerjaDB.find(
-        (p) => p.nama.toLowerCase().trim() === a.nama.toLowerCase().trim(),
-      ) || {};
-    const dbB =
-      pekerjaDB.find(
-        (p) => p.nama.toLowerCase().trim() === b.nama.toLowerCase().trim(),
-      ) || {};
-
-    const unitA = (dbA.unitKerja || "WORKSHOP").toLowerCase();
-    const unitB = (dbB.unitKerja || "WORKSHOP").toLowerCase();
-    if (unitA < unitB) return -1;
-    if (unitA > unitB) return 1;
-
-    const namaA = (a.nama || "").toLowerCase();
-    const namaB = (b.nama || "").toLowerCase();
-    return namaA.localeCompare(namaB);
-  });
+  // Satu sumber data per pekerja: dipakai untuk urutan, grup, dan isi baris.
+  const baris = rekapData
+    .map((pekerja) => {
+      const db = findPekerja(pekerjaDB, pekerja.nama) || {};
+      return {
+        pekerja,
+        db,
+        unit: getUnitKerja(db, unitDefault),
+        total: hitungTotal(pekerja, tanggalList, Boolean(db.statusUM)),
+      };
+    })
+    .sort(
+      (a, b) =>
+        a.unit.localeCompare(b.unit) ||
+        a.pekerja.nama.toLowerCase().localeCompare(b.pekerja.nama.toLowerCase()),
+    );
 
   const wb = new ExcelJS.Workbook();
   const periodeText =
     tanggalList.length > 0
       ? `${tanggalList[0]} s.d. ${tanggalList[tanggalList.length - 1]}`
       : "";
+  const tahunPeriode =
+    tanggalList.length > 0
+      ? tanggalList[tanggalList.length - 1].slice(-4)
+      : String(new Date().getFullYear());
 
   // Format Ribuan Standar Akuntansi Excel
   const formatRibuan = '_(* #,##0_);_(* (#,##0);_(* "-"??_);_(@_)';
+
+  const beriBorder = (row) => {
+    row.eachCell({ includeEmpty: true }, (c) => {
+      c.border = BORDER_TIPIS;
+      c.alignment = { vertical: "middle" };
+    });
+  };
 
   // =========================================================================
   // SHEET 1: ABSEN
   // =========================================================================
   const wsAbsen = wb.addWorksheet("Absen");
   wsAbsen.getCell("D1").value =
-    "REKAP GAJI TENAGA KERJA HARIAN WORKSHOP SUKAMAJU";
+    `REKAP GAJI TENAGA KERJA HARIAN ${pengaturan.namaProyek}`;
   wsAbsen.getCell("D1").font = { bold: true, size: 14 };
-  wsAbsen.getCell("A2").value = "Bagian : WORKSHOP";
+  wsAbsen.getCell("A2").value = `Bagian : ${unitDefault}`;
   wsAbsen.getCell("A3").value = `Periode : ${periodeText}`;
 
   const headerAbsen1 = ["NO", "NAMA", "Unit Kerja"];
   const headerAbsen2 = ["", "", ""];
-
   tanggalList.forEach((tgl) => {
     headerAbsen1.push(tgl.substring(0, 5), "");
     headerAbsen2.push("H", "L");
@@ -127,44 +93,20 @@ export const generateExcel = async (tanggalList, rekapData) => {
     wsAbsen.getRow(r).eachCell({ includeEmpty: true }, (c) => {
       c.font = { bold: true };
       c.alignment = { horizontal: "center", vertical: "middle" };
-      c.border = {
-        top: { style: "thin" },
-        left: { style: "thin" },
-        bottom: { style: "thin" },
-        right: { style: "thin" },
-      };
+      c.border = BORDER_TIPIS;
     }),
   );
 
-  sortedRekapData.forEach((pekerja, index) => {
-    const db =
-      pekerjaDB.find(
-        (p) =>
-          p.nama.toLowerCase().trim() === pekerja.nama.toLowerCase().trim(),
-      ) || {};
-    let totalH = 0;
-    let totalL = 0;
-    let totalUM = 0;
-    const rowData = [index + 1, pekerja.nama, db.unitKerja || "WORKSHOP"];
-
+  baris.forEach(({ pekerja, unit, total }, index) => {
+    const rowData = [index + 1, pekerja.nama, unit];
     tanggalList.forEach((tgl) => {
-      const h = pekerja.absen[tgl]?.H || 0;
-      const l = pekerja.absen[tgl]?.L || 0;
-      totalUM += pekerja.absen[tgl]?.UM || 0;
-      totalH += h;
-      totalL += l;
-      rowData.push(h, l);
+      rowData.push(pekerja.absen[tgl]?.H || 0, pekerja.absen[tgl]?.L || 0);
     });
+    rowData.push(total.H, total.L, total.UM);
 
-    rowData.push(totalH, totalL, totalUM);
     const dataRow = wsAbsen.addRow(rowData);
     dataRow.eachCell({ includeEmpty: true }, (c, num) => {
-      c.border = {
-        top: { style: "thin" },
-        left: { style: "thin" },
-        bottom: { style: "thin" },
-        right: { style: "thin" },
-      };
+      c.border = BORDER_TIPIS;
       c.alignment = { vertical: "middle" };
       if (num >= 4) {
         c.alignment = { horizontal: "center", vertical: "middle" };
@@ -185,11 +127,11 @@ export const generateExcel = async (tanggalList, rekapData) => {
   // =========================================================================
   const wsRekap = wb.addWorksheet("Rekap");
 
-  wsRekap.getCell("A1").value = "PT MULTIBANGUN ADHITAMA KONSTRUKSI";
+  wsRekap.getCell("A1").value = pengaturan.namaPerusahaan;
   wsRekap.getCell("A1").font = { bold: true };
-  wsRekap.getCell("A2").value = "PROYEK WORKSHOP SUKAMAJU";
+  wsRekap.getCell("A2").value = `PROYEK ${pengaturan.namaProyek}`;
   wsRekap.getCell("A2").font = { bold: true };
-  wsRekap.getCell("A3").value = "BOGOR";
+  wsRekap.getCell("A3").value = pengaturan.kota.toUpperCase();
   wsRekap.getCell("A3").font = { bold: true };
 
   wsRekap.getCell("D5").value = "REKAPITULASI OPNAME HARIAN";
@@ -204,8 +146,8 @@ export const generateExcel = async (tanggalList, rekapData) => {
     "UPAH (Rp/Hari)",
     "JUMLAH JAM LEMBUR",
     "UPAH (Rp/Jam)",
-    "JUMLAH JAM UM",
-    "UPAH (Rp/Jam)",
+    "JUMLAH UANG MAKAN",
+    "UANG MAKAN (Rp/Porsi)",
     "JUMLAH (Rp)",
     "BANK",
     "NOMOR REKENING",
@@ -213,7 +155,6 @@ export const generateExcel = async (tanggalList, rekapData) => {
   ];
   const rekapHeaderRow = wsRekap.addRow(headerRekap);
   rekapHeaderRow.height = 30;
-
   rekapHeaderRow.eachCell((cell) => {
     cell.font = { bold: true };
     cell.alignment = {
@@ -221,126 +162,68 @@ export const generateExcel = async (tanggalList, rekapData) => {
       vertical: "middle",
       wrapText: true,
     };
-    cell.border = {
-      top: { style: "thin" },
-      left: { style: "thin" },
-      bottom: { style: "thin" },
-      right: { style: "thin" },
-    };
+    cell.border = BORDER_TIPIS;
   });
+
+  const barisKosong = () => new Array(13).fill("");
+
+  const tulisSubtotal = (nilai) => {
+    const data = barisKosong();
+    data[9] = nilai;
+    const subRow = wsRekap.addRow(data);
+    beriBorder(subRow);
+    subRow.getCell(10).font = { bold: true };
+    subRow.getCell(10).numFmt = formatRibuan;
+  };
 
   let currentUnit = null;
   let groupSubtotal = 0;
   let grandTotal = 0;
   let noUrut = 1;
 
-  const applyBorder = (row) => {
-    row.eachCell({ includeEmpty: true }, (c) => {
-      c.border = {
-        top: { style: "thin" },
-        left: { style: "thin" },
-        bottom: { style: "thin" },
-        right: { style: "thin" },
-      };
-      c.alignment = { vertical: "middle" };
-    });
-  };
-
-  sortedRekapData.forEach((pekerja) => {
-    const db =
-      pekerjaDB.find(
-        (p) =>
-          p.nama.toLowerCase().trim() === pekerja.nama.toLowerCase().trim(),
-      ) || {};
-    const unitKerja = (db.unitKerja || "UMUM").toUpperCase();
-
+  baris.forEach(({ pekerja, db, unit, total }) => {
     // Header Grup Unit Kerja
-    if (currentUnit !== unitKerja) {
+    if (currentUnit !== unit) {
       if (currentUnit !== null) {
-        const subRow = wsRekap.addRow([
-          "",
-          "",
-          "",
-          "",
-          "",
-          "",
-          "",
-          "",
-          "",
-          groupSubtotal,
-          "",
-          "",
-          "",
-        ]);
-        applyBorder(subRow);
-        subRow.getCell(10).font = { bold: true };
-        subRow.getCell(10).numFmt = formatRibuan; // Format Ribuan Subtotal
+        tulisSubtotal(groupSubtotal);
         wsRekap.addRow([]); // Spacer
       }
-      const headerGroupRow = wsRekap.addRow([
-        "",
-        unitKerja,
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-      ]);
-      applyBorder(headerGroupRow);
+      const data = barisKosong();
+      data[1] = unit;
+      const headerGroupRow = wsRekap.addRow(data);
+      beriBorder(headerGroupRow);
       headerGroupRow.getCell(2).font = { bold: true };
 
-      currentUnit = unitKerja;
+      currentUnit = unit;
       groupSubtotal = 0;
       noUrut = 1;
     }
 
-    let totalH = 0;
-    let totalL = 0;
-    let totalUM = 0;
-    tanggalList.forEach((tgl) => {
-      totalH += pekerja.absen[tgl]?.H || 0;
-      totalL += pekerja.absen[tgl]?.L || 0;
-      totalUM += pekerja.absen[tgl]?.UM || 0;
-    });
-
     const upahHarian = Number(db.upahHarian) || 0;
     const upahLembur = Number(db.upahLembur) || 0;
-    const nominalUM = 15000; // Standar nominal UM
-
-    const subtotalHarian = totalH * upahHarian;
-    const subtotalLembur = totalL * upahLembur;
-    const subtotalUM = totalUM * nominalUM;
-    const totalDiterima = subtotalHarian + subtotalLembur + subtotalUM;
+    const totalDiterima =
+      total.H * upahHarian + total.L * upahLembur + total.UM * nominalUM;
 
     groupSubtotal += totalDiterima;
     grandTotal += totalDiterima;
 
-    const rowData = [
+    const dataRow = wsRekap.addRow([
       noUrut++,
       pekerja.nama,
-      db.unitKerja || "UMUM",
-      totalH,
+      unit,
+      total.H,
       upahHarian,
-      totalL,
+      total.L,
       upahLembur,
-      totalUM,
+      total.UM,
       nominalUM,
       totalDiterima,
       db.bank || "",
       db.rekening || "",
       db.atasNama || "",
-    ];
+    ]);
+    beriBorder(dataRow);
 
-    const dataRow = wsRekap.addRow(rowData);
-    applyBorder(dataRow);
-
-    // FORMAT KOLOM INDIVIDUAL
     dataRow.eachCell((cell, colNum) => {
       if ([1, 4, 6, 8, 11].includes(colNum))
         cell.alignment = { horizontal: "center", vertical: "middle" };
@@ -348,55 +231,19 @@ export const generateExcel = async (tanggalList, rekapData) => {
         if (cell.value === 0) cell.value = "-";
         else cell.numFmt = "0.0";
       }
-
-      // Menerapkan Format Ribuan untuk kolom Uang (Kolom 5, 7, 9, 10)
-      if ([5, 7, 9, 10].includes(colNum)) {
-        cell.numFmt = formatRibuan;
-      }
+      if ([5, 7, 9, 10].includes(colNum)) cell.numFmt = formatRibuan;
     });
   });
 
-  // Subtotal Grup Terakhir
-  if (currentUnit !== null) {
-    const subRow = wsRekap.addRow([
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      groupSubtotal,
-      "",
-      "",
-      "",
-    ]);
-    applyBorder(subRow);
-    subRow.getCell(10).font = { bold: true };
-    subRow.getCell(10).numFmt = formatRibuan;
-  }
+  if (currentUnit !== null) tulisSubtotal(groupSubtotal);
 
   // GRAND TOTAL
-  wsRekap.addRow([]); // Spacer
-  const grandTotalRow = wsRekap.addRow([
-    "JUMLAH",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    grandTotal,
-    "",
-    "",
-    "",
-  ]);
+  wsRekap.addRow([]);
+  const dataGrand = barisKosong();
+  dataGrand[0] = "JUMLAH";
+  dataGrand[9] = grandTotal;
+  const grandTotalRow = wsRekap.addRow(dataGrand);
   wsRekap.mergeCells(`A${grandTotalRow.number}:I${grandTotalRow.number}`);
-
   ["A", "J", "K", "L", "M"].forEach((col) => {
     grandTotalRow.getCell(col).border = {
       top: { style: "thick" },
@@ -407,7 +254,7 @@ export const generateExcel = async (tanggalList, rekapData) => {
   });
   grandTotalRow.getCell("A").font = { bold: true };
   grandTotalRow.getCell("J").font = { bold: true };
-  grandTotalRow.getCell("J").numFmt = formatRibuan; // Format Ribuan Grand Total
+  grandTotalRow.getCell("J").numFmt = formatRibuan;
 
   // TERBILANG
   const terbilangRow = wsRekap.addRow([
@@ -419,31 +266,21 @@ export const generateExcel = async (tanggalList, rekapData) => {
   terbilangRow.getCell("B").font = { italic: true, bold: true };
 
   // TANDA TANGAN
+  const kota =
+    pengaturan.kota.charAt(0).toUpperCase() +
+    pengaturan.kota.slice(1).toLowerCase();
   wsRekap.addRow([]);
   wsRekap.addRow([]);
+  wsRekap.addRow(["", `${kota}, ........................... ${tahunPeriode}`]);
   wsRekap.addRow([
     "",
-    "Bogor, ........................... 202...",
+    `${pengaturan.ttdPersonaliaJabatan},`,
     "",
     "",
+    `${pengaturan.ttdLogistikJabatan},`,
     "",
     "",
-    "",
-    "",
-    "",
-    "",
-  ]);
-  wsRekap.addRow([
-    "",
-    "Personalia,",
-    "",
-    "",
-    "Kabag. Logistik,",
-    "",
-    "",
-    "Manajer Workshop,",
-    "",
-    "",
+    `${pengaturan.ttdManajerJabatan},`,
   ]);
   wsRekap.addRow([]);
   wsRekap.addRow([]);
@@ -451,15 +288,13 @@ export const generateExcel = async (tanggalList, rekapData) => {
 
   const namaTtd = wsRekap.addRow([
     "",
-    "Hadid I",
+    pengaturan.ttdPersonaliaNama,
     "",
     "",
-    "Robi S",
+    pengaturan.ttdLogistikNama,
     "",
     "",
-    "Budi Pranoto",
-    "",
-    "",
+    pengaturan.ttdManajerNama,
   ]);
   namaTtd.eachCell((c) => {
     c.font = { bold: true };
@@ -474,7 +309,7 @@ export const generateExcel = async (tanggalList, rekapData) => {
     { width: 15 },
     { width: 12 },
     { width: 15 },
-    { width: 10 },
+    { width: 12 },
     { width: 15 },
     { width: 18 },
     { width: 10 },
@@ -482,10 +317,16 @@ export const generateExcel = async (tanggalList, rekapData) => {
     { width: 25 },
   ];
 
-  // =========================================================================
+  return { wb, periodeText };
+};
+
+export const generateExcel = async (...args) => {
+  const { saveAs } = await import("file-saver");
+  const { wb, periodeText } = buildWorkbook(...args);
   const buffer = await wb.xlsx.writeBuffer();
   const blob = new Blob([buffer], {
     type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   });
-  saveAs(blob, `Rekap_Opname_${periodeText}.xlsx`);
+  const namaFile = `Rekap_Opname_${periodeText}`.replace(/[^\w.-]+/g, "_");
+  saveAs(blob, `${namaFile}.xlsx`);
 };
