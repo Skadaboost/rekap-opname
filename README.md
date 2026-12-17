@@ -30,7 +30,8 @@ Semua proses berjalan di browser; tidak ada data yang dikirim ke server.
      workbook opname harian): tanggal asli di header, satu tabel per unit kerja,
      kolom Upah/Lembur/Uang Makan/Total/Rekening, serta rumus Excel aktif
      (Rekap mengambil jumlah hari, lembur, dan UM dari sheet Absen), dengan
-     4 penandatangan (Kepala Workshop bisa dikosongkan di Pengaturan). Tombol "Preview & Export Excel"
+     4 penandatangan (Kepala Workshop bisa dikosongkan di Pengaturan). Kolom
+     "Unit Kerja" berisi Jabatan pekerja (mis. OB, Checker) bila diisi di Master. Tombol "Preview & Export Excel"
      menampilkan **Preview Rekap Upah** dulu: upah per pekerja dikelompokkan
      per unit, lengkap dengan subtotal, total, terbilang, dan daftar hal yang
      perlu diperiksa. File baru dibuat setelah dikonfirmasi dari preview. Setiap export juga disimpan ke

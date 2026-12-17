@@ -188,7 +188,7 @@ export const buildWorkbook = (
     const ref = (c) => `${huruf(c)}${r}`;
     row.getCell(1).value = barisPertama ? no : rumus(`A${r - 1}+1`, no);
     row.getCell(2).value = pekerja.nama;
-    row.getCell(3).value = gaji.unit;
+    row.getCell(3).value = gaji.jabatan || gaji.unit;
 
     tanggalList.forEach((tgl, k) => {
       const hari = pekerja.absen[tgl];
@@ -377,7 +377,7 @@ export const buildWorkbook = (
       wr.mergeCells(`B${rr}:D${rr}`);
       cell("B").value = pekerja.nama;
       cell("B").alignment = { vertical: "middle", horizontal: "left" };
-      cell("E").value = gaji.unit;
+      cell("E").value = gaji.jabatan || gaji.unit;
       cell("F").value = rumus(absenRef(K.totHari, ra), gaji.H);
       cell("G").value = gaji.upahHarian;
       cell("H").value = rumus(absenRef(K.totLembur, ra), gaji.L);

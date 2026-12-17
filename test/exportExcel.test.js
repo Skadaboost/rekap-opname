@@ -90,7 +90,7 @@ test("Preview Rekap Upah (rekapPerUnit) sama persis dengan sheet Rekap HK WS", a
 test("sheet Absen HK WS: tabel per unit, header tanggal asli, rumus total", () => {
   const pekerjaDB = [
     { nama: "Andi", unitKerja: "BESI", upahHarian: 120000, upahLembur: 15000, statusUM: true, bank: "BNI", rekening: "0723", atasNama: "Andi" },
-    { nama: "Citra", unitKerja: "WORKSHOP", upahHarian: 100000, upahLembur: 10000 },
+    { nama: "Citra", unitKerja: "WORKSHOP", jabatan: "Checker", upahHarian: 100000, upahLembur: 10000 },
   ];
   const rekapData = [
     { nama: "Andi", absen: absen(1, 7), tglBermasalah: [] },
@@ -126,6 +126,13 @@ test("sheet Absen HK WS: tabel per unit, header tanggal asli, rumus total", () =
   // Rekap merujuk baris Andi di sheet Absen.
   const r = bacaRekap(wb.getWorksheet(SHEET_REKAP));
   assert.equal(r.baris.Andi.getCell(6).value.formula, "'Absen HK WS'!F6");
+
+  // Kolom "Unit Kerja": jabatan jika diisi, selain itu unit.
+  assert.equal(andi.getCell(3).value, "BESI");
+  assert.equal(r.baris.Andi.getCell(5).value, "BESI");
+  assert.equal(r.baris.Citra.getCell(5).value, "Checker");
+  // Pengelompokan tetap per unit.
+  assert.deepEqual(r.grup, ["BESI", "WORKSHOP"]);
 });
 
 test("tanda tangan: 4 penandatangan, Kepala Workshop bisa dikosongkan", () => {
