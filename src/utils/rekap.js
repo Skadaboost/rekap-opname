@@ -172,7 +172,13 @@ export const STATUS = {
   TANPA_MASUK: "tanpaMasuk",
   SHIFT_MALAM: "shiftMalam",
   TANPA_SCAN: "tanpaScan",
+  // Scan aplikasi tidak lengkap, sudah dilengkapi dari kartu Amano.
+  KARTU_AMANO: "kartuAmano",
 };
+
+// Status asli hasil baca PDF (sebelum dilengkapi kartu Amano).
+export const statusAsal = (hari) =>
+  hari?.statusPdf !== undefined ? hari.statusPdf : hari?.status || "";
 
 // Keterangan kolom "Absen" di Berita Acara.
 export const keteranganAbsen = (status) => {
@@ -404,6 +410,77 @@ export const bandingkanHeader = (header, ringkasan) => {
       cocok: header[key] === ringkasan[key],
     }));
   return { tersedia: cek.length > 0, semuaCocok: cek.every((c) => c.cocok), cek };
+};
+
+// ---------------------------------------------------------------------------
+// Kartu Amano (absen manual saat aplikasi error / HP bermasalah)
+// ---------------------------------------------------------------------------
+
+// Jam tulisan tangan di kartu: "18:00", "18.00", "18,00", "1800", "8:00",
+// dan "24.10" (= 00:10 lewat tengah malam). Kosong -> "". Tidak valid -> null.
+export const parseJamKartu = (input) => {
+  const t = String(input ?? "").trim();
+  if (t === "") return "";
+  let m = /^(\d{1,2})[:.,](\d{2})$/.exec(t) || /^(\d{1,2})(\d{2})$/.exec(t);
+  if (!m) m = /^(\d{1,2})$/.exec(t) ? [t, t, "00"] : null;
+  if (!m) return null;
+  let jam = Number(m[1]);
+  const menit = Number(m[2]);
+  if (menit > 59 || jam > 24 || (jam === 24 && menit > 59)) return null;
+  if (jam === 24) jam = 0;
+  return formatJam({ jam, menit });
+};
+
+// Menerapkan jam dari kartu Amano ke satu hari. Jam dari aplikasi (PDF) tetap
+// diutamakan; kartu hanya mengisi yang kosong. masuk & pulang kosong = hapus.
+export const applyAmano = (
+  pekerja,
+  tanggal,
+  { masuk = "", pulang = "", catatan = "" },
+  pengaturan = DEFAULT_PENGATURAN,
+) => {
+  const lama = pekerja.absen[tanggal] || { H: 0, L: 0, jamMasuk: "", jamPulang: "", status: "" };
+  const statusPdf = statusAsal(lama);
+  const kartuMasuk = parseJamKartu(masuk) || "";
+  const kartuPulang = parseJamKartu(pulang) || "";
+  const pdfMasuk = lama.jamMasuk || "";
+  const pdfPulang = lama.jamPulang || "";
+
+  let hari;
+  let tglBermasalah = [...pekerja.tglBermasalah];
+
+  if (!kartuMasuk && !kartuPulang) {
+    // Hapus data kartu: kembali ke hasil PDF.
+    const { L, perluCek } = hitungLembur(pdfMasuk, pdfPulang, pengaturan.batasShiftMalam);
+    hari = {
+      H: statusPdf ? 1 : 0,
+      L: statusPdf && !perluCek ? L : 0,
+      jamMasuk: pdfMasuk,
+      jamPulang: pdfPulang,
+      status: statusPdf,
+    };
+    if (!statusPdf) tglBermasalah = tglBermasalah.filter((t) => t !== tanggal);
+  } else {
+    const efMasuk = pdfMasuk || kartuMasuk;
+    const efPulang = pdfPulang || kartuPulang;
+    const { L, perluCek } = hitungLembur(efMasuk, efPulang, pengaturan.batasShiftMalam);
+    hari = {
+      H: 1,
+      L,
+      jamMasuk: pdfMasuk,
+      jamPulang: pdfPulang,
+      status: perluCek ? STATUS.SHIFT_MALAM : STATUS.KARTU_AMANO,
+      statusPdf,
+      amano: { jamMasuk: kartuMasuk, jamPulang: kartuPulang, catatan: String(catatan || "").trim() },
+    };
+    // Hari yang dibackup kartu Amano tetap dibuatkan Berita Acara.
+    if (!tglBermasalah.includes(tanggal)) tglBermasalah = sortTanggal([...tglBermasalah, tanggal]);
+  }
+  // Nilai hasil sumber absensi (PDF + kartu) menjadi acuan "asli" untuk tanda edit.
+  hari.asli = { H: hari.H, L: hari.L };
+  hari.diedit = false;
+
+  return { ...pekerja, tglBermasalah, absen: { ...pekerja.absen, [tanggal]: hari } };
 };
 
 export const getHakUM = (pekerjaDB, nama) =>

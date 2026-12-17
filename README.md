@@ -15,13 +15,20 @@ Semua proses berjalan di browser; tidak ada data yang dikirim ke server.
    di-refresh. Sel yang diedit berwarna ungu (nilai asli dari PDF terlihat di
    tooltip dan di komentar sel Excel). Hari Minggu/libur berwarna abu-abu, dan
    lembur di atas batas berwarna oranye.
-4. **Cetak**:
+4. **Input Kartu Amano**. Saat aplikasi absensi error atau HP pekerja
+   bermasalah, pekerja absen dengan kartu Amano. Salin jam dari kartu untuk hari
+   yang scan-nya tidak lengkap (format bebas: `18:00`, `18.00`, `1800`,
+   `24.10` = 00:10). Jam aplikasi tetap diutamakan, dan kartu hanya mengisi yang
+   kosong. Lembur dihitung ulang, sel menjadi hijau toska, dan hari tersebut
+   tetap masuk Berita Acara (catatan kartu, mis. "APK ERROR", menjadi alasan).
+   Hari yang tidak ada sama sekali di aplikasi juga bisa ditambahkan.
+5. **Cetak**:
    - **Berita Acara** (per pekerja atau gabungan), dengan kolom Alasan dan
      pilihan mengisi hari/tanggal pembuatan otomatis.
    - **Slip Gaji** per pekerja (2 slip per halaman A4).
    - **Excel** (sheet *Absen* dan *Rekap*). Setiap export juga disimpan ke
      **Riwayat Rekap** (ringkasan per periode dan tren lembur).
-5. **Backup**. "Export Data (Backup)" menyimpan master pekerja, pengaturan, dan
+6. **Backup**. "Export Data (Backup)" menyimpan master pekerja, pengaturan, dan
    riwayat dalam satu file. File backup lama (hanya master) tetap bisa di-restore.
 
 Semua data tersimpan di browser (`localStorage`), jadi **rutin lakukan backup**.

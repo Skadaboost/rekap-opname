@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { keteranganAbsen, sortTanggal } from "../utils/rekap";
+import { keteranganAbsen, sortTanggal, statusAsal } from "../utils/rekap";
 
 const SARAN_ALASAN = [
   "HP rusak / baterai habis",
@@ -33,8 +33,16 @@ export default function ModalBeritaAcara({
   onClose,
   onCetak,
 }) {
+  // Catatan di kartu Amano (mis. "APK ERROR") dipakai sebagai alasan awal.
   const [items, setItems] = useState(() =>
-    initialItems.map((it) => ({ ...it, alasan: {} })),
+    initialItems.map((it) => {
+      const absen = rekapData.find((p) => p.nama === it.nama)?.absen || {};
+      const alasan = {};
+      Object.entries(absen).forEach(([t, h]) => {
+        if (h.amano?.catatan) alasan[t] = h.amano.catatan;
+      });
+      return { ...it, alasan };
+    }),
   );
   const [alasanUmum, setAlasanUmum] = useState("");
   const [isiTanggal, setIsiTanggal] = useState(false);
@@ -66,7 +74,7 @@ export default function ModalBeritaAcara({
           unitKerja: it.unitKerja,
           tanggalItems: sortTanggal(it.selectedTgl).map((tanggal) => ({
             tanggal,
-            absen: keteranganAbsen(absen[tanggal]?.status),
+            absen: keteranganAbsen(statusAsal(absen[tanggal])),
             alasan: (it.alasan[tanggal] || "").trim() || alasanUmum.trim(),
           })),
         };
@@ -117,7 +125,9 @@ export default function ModalBeritaAcara({
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
                   {tanggalList.map((tgl) => {
                     const dipilih = item.selectedTgl.includes(tgl);
-                    const status = LABEL_STATUS_SINGKAT[absen[tgl]?.status];
+                    const status = absen[tgl]?.amano
+                      ? "kartu Amano"
+                      : LABEL_STATUS_SINGKAT[absen[tgl]?.status];
                     return (
                       <label
                         key={tgl}
