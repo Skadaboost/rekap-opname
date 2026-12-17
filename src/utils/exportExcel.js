@@ -104,27 +104,15 @@ export const buildWorkbook = (
   const K = {
     totHari: c0,
     totLembur: c0 + 1,
-    upahHari: c0 + 2,
-    upahLembur: c0 + 3,
-    rpHari: c0 + 4,
-    rpLembur: c0 + 5,
-    umSat: c0 + 6,
-    umUpah: c0 + 7,
-    umN: c0 + 8,
-    piket: c0 + 9,
-    total: c0 + 10,
-    bank: c0 + 11,
-    rekening: c0 + 12,
-    atasNama: c0 + 13,
-    um: c0 + 14,
+    um: c0 + 2,
   };
   const kolAkhir = K.um;
   const fontA = (extra = {}) => ({ name: "Arial", size: 10, ...extra });
 
-  ws.getCell(1, 1).value = `REKAP GAJI TENAGA KERJA HARIAN ${pengaturan.namaProyek}`;
+  ws.getCell(1, 1).value = `REKAP ABSENSI TENAGA KERJA HARIAN ${pengaturan.namaProyek}`;
   ws.getCell(1, 1).font = fontA({ size: 11, bold: true });
   ws.getCell(1, 1).alignment = { horizontal: "center" };
-  ws.mergeCells(1, 1, 1, K.atasNama);
+  ws.mergeCells(1, 1, 1, kolAkhir);
   ws.getRow(1).height = 15;
   ws.getCell(2, 1).value = `Bagian : ${pengaturan.unitDefault}`;
   ws.getCell(2, 1).font = fontA();
@@ -150,27 +138,12 @@ export const buildWorkbook = (
       set(r2, c, "H");
       set(r2, c + 1, "L");
     });
-    [
-      [K.totHari, "Total", ["Hari", "Lembur"]],
-      [K.upahHari, "UPAH ( RP )", ["Hari", "Lembur"]],
-      [K.rpHari, "LEMBUR ( RP )", ["Hari", "Lembur"]],
-      [K.umSat, "UANG MAKAN ( RP )", ["SAT", "UPAH ", "N = sat x upah"]],
-    ].forEach(([c, judul, sub]) => {
-      set(r, c, judul);
-      ws.mergeCells(r, c, r, c + sub.length - 1);
-      sub.forEach((s, i) => set(r2, c + i, s));
-    });
-    [
-      [K.piket, "PIKET"],
-      [K.total, "TOTAL"],
-      [K.bank, "BANK"],
-      [K.rekening, "REKENING"],
-      [K.atasNama, "A/N"],
-      [K.um, "UM"],
-    ].forEach(([c, v]) => {
-      set(r, c, v);
-      ws.mergeCells(r, c, r2, c);
-    });
+    set(r, K.totHari, "Total");
+    ws.mergeCells(r, K.totHari, r, K.totLembur);
+    set(r2, K.totHari, "Hari");
+    set(r2, K.totLembur, "Lembur");
+    set(r, K.um, "UANG\nMAKAN");
+    ws.mergeCells(r, K.um, r2, K.um);
     for (const row of [r, r2]) {
       for (let c = 1; c <= kolAkhir; c++) {
         const cell = ws.getCell(row, c);
@@ -215,20 +188,6 @@ export const buildWorkbook = (
       n > 0 ? `SUM(${tanggalList.map((_, k) => ref(kolH(k) + offset)).join(",")})` : "0";
     row.getCell(K.totHari).value = rumus(jumlahKolom(0), gaji.H);
     row.getCell(K.totLembur).value = rumus(jumlahKolom(1), gaji.L);
-    row.getCell(K.upahHari).value = gaji.upahHarian;
-    row.getCell(K.upahLembur).value = gaji.upahLembur;
-    row.getCell(K.rpHari).value = rumus(`${ref(K.totHari)}*${ref(K.upahHari)}`, gaji.subHarian);
-    row.getCell(K.rpLembur).value = rumus(`${ref(K.totLembur)}*${ref(K.upahLembur)}`, gaji.subLembur);
-    row.getCell(K.umSat).value = rumus(ref(K.um), gaji.UM);
-    row.getCell(K.umUpah).value = gaji.nominalUM;
-    row.getCell(K.umN).value = rumus(`${ref(K.umUpah)}*${ref(K.umSat)}`, gaji.subUM);
-    row.getCell(K.total).value = rumus(
-      `${ref(K.umN)}+${ref(K.rpLembur)}+${ref(K.rpHari)}`,
-      gaji.jumlah,
-    );
-    row.getCell(K.bank).value = gaji.db.bank || "";
-    row.getCell(K.rekening).value = gaji.db.rekening || "";
-    row.getCell(K.atasNama).value = gaji.db.atasNama || "";
     // Porsi uang makan dihitung aplikasi per hari (L >= 4 → 1, >= 7 → 2, >= 12 → 3),
     // hanya untuk pekerja yang berhak UM.
     row.getCell(K.um).value = gaji.UM;
@@ -239,14 +198,10 @@ export const buildWorkbook = (
       cell.border = BORDER_TIPIS;
       cell.alignment = {
         vertical: "middle",
-        horizontal: (c >= 2 && c <= 3) || c === K.atasNama ? "left" : "center",
+        horizontal: c >= 2 && c <= 3 ? "left" : "center",
       };
     }
     [K.totHari, K.totLembur].forEach((c) => (row.getCell(c).numFmt = "0.0"));
-    [K.upahHari, K.upahLembur, K.rpHari, K.rpLembur, K.umUpah, K.umN, K.piket, K.total].forEach(
-      (c) => (row.getCell(c).numFmt = FMT_RIBUAN),
-    );
-    row.getCell(K.rekening).numFmt = "@";
   };
 
   let r = 3;
@@ -278,15 +233,7 @@ export const buildWorkbook = (
   });
   ws.getColumn(K.totHari).width = 6;
   ws.getColumn(K.totLembur).width = 8;
-  [K.upahHari, K.upahLembur, K.rpHari, K.rpLembur, K.umUpah, K.umN, K.total].forEach(
-    (c) => (ws.getColumn(c).width = 12),
-  );
-  ws.getColumn(K.umSat).width = 6;
-  ws.getColumn(K.piket).width = 8;
-  ws.getColumn(K.bank).width = 8;
-  ws.getColumn(K.rekening).width = 14;
-  ws.getColumn(K.atasNama).width = 18;
-  ws.getColumn(K.um).width = 5;
+  ws.getColumn(K.um).width = 8;
 
   // =========================================================================
   // SHEET: REKAP HK WS
@@ -313,7 +260,7 @@ export const buildWorkbook = (
     },
   );
 
-  wr.getCell("A6").value = "REKAPITULASI OPNAME HARIAN";
+  wr.getCell("A6").value = "REKAP UPAH TENAGA HARIAN";
   wr.getCell("A6").font = fontT({ size: 12, bold: true });
   wr.getCell("A6").alignment = { horizontal: "center", vertical: "middle" };
   wr.mergeCells("A6:O6");

@@ -27,8 +27,10 @@ Semua proses berjalan di browser; tidak ada data yang dikirim ke server.
      pilihan mengisi hari/tanggal pembuatan otomatis.
    - **Slip Gaji** per pekerja (2 slip per halaman A4).
    - **Excel** dengan format sheet *Absen HK WS* dan *Rekap HK WS* (sama dengan
-     workbook opname harian): tanggal asli di header, satu tabel per unit kerja,
-     kolom Upah/Lembur/Uang Makan/Total/Rekening, serta rumus Excel aktif
+     workbook opname harian): *Absen HK WS* ("Rekap Absensi") berisi tanggal
+     asli di header, satu tabel per unit kerja, absen H/L, total hari, total
+     lembur, dan porsi uang makan (tanpa upah); *Rekap HK WS* ("Rekap Upah
+     Tenaga Harian") berisi upah dan rekening, dengan rumus Excel aktif
      (Rekap mengambil jumlah hari, lembur, dan UM dari sheet Absen), dengan
      4 penandatangan (Kepala Workshop bisa dikosongkan di Pengaturan). Kolom
      "Unit Kerja" berisi Jabatan pekerja (mis. OB, Checker) bila diisi di Master. Tombol "Preview & Export Excel"
