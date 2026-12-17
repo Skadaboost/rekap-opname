@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { gajiDariRiwayat, periodeTeksRiwayat, trenLembur } from "../utils/riwayat";
+import { dataExcelRiwayat, gajiDariRiwayat, periodeTeksRiwayat, trenLembur } from "../utils/riwayat";
 import { formatRupiah } from "../utils/gaji";
 import { useFeedback } from "../utils/feedback";
 
@@ -29,8 +29,32 @@ const cetakSlip = async (konfirmasi, entri, pekerjaDB, pengaturan, nama) => {
   generateSlipRiwayat(daftar, periodeTeksRiwayat(entri), pengaturan, nama);
 };
 
+// Download ulang file Excel periode riwayat (format sama dengan export di tab Rekap).
+const downloadExcel = async ({ info, toast }, entri, pengaturan) => {
+  const data = dataExcelRiwayat(entri, pengaturan);
+  if (!data) {
+    await info({
+      judul: "Excel tidak bisa dibuat ulang",
+      pesan:
+        `Riwayat periode ${entri.periode} disimpan sebelum absen harian ikut tersimpan, ` +
+        "jadi isi sheet Absen tidak bisa disusun ulang.\n\n" +
+        "Upload ulang PDF presensi periode tersebut di tab Rekap untuk membuat Excel-nya. " +
+        "Periode yang di-export mulai sekarang bisa di-download ulang dari sini.",
+    });
+    return;
+  }
+  try {
+    const { generateExcel } = await import("../utils/exportExcel");
+    await generateExcel(data.tanggalList, data.rekapData, data.pekerjaDB, data.pengaturan);
+    toast(`Excel periode ${entri.periode} dibuat.`);
+  } catch (error) {
+    console.error(error);
+    toast("Gagal membuat file Excel: " + (error?.message || error), "galat");
+  }
+};
+
 export default function Riwayat({ riwayat, onHapus, pekerjaDB = [], pengaturan }) {
-  const { konfirmasi, toast } = useFeedback();
+  const { konfirmasi, toast, info } = useFeedback();
   const [dipilih, setDipilih] = useState(null);
   const [tampil, setTampil] = useState("periode"); // periode | tren
 
@@ -108,6 +132,17 @@ export default function Riwayat({ riwayat, onHapus, pekerjaDB = [], pengaturan }
                         className="text-indigo-600 hover:text-indigo-900 font-semibold"
                       >
                         {dipilih === r.id ? "Tutup" : "Detail"}
+                      </button>
+                      <button
+                        onClick={() => downloadExcel({ info, toast }, r, pengaturan)}
+                        className={`font-semibold ${dataExcelRiwayat(r, pengaturan) ? "text-green-700 hover:text-green-900" : "text-gray-400 hover:text-gray-600"}`}
+                        title={
+                          dataExcelRiwayat(r, pengaturan)
+                            ? "Download ulang file Excel periode ini"
+                            : "Riwayat lama: absen harian tidak tersimpan"
+                        }
+                      >
+                        Excel
                       </button>
                       <button
                         onClick={() => cetakSlip(konfirmasi, r, pekerjaDB, pengaturan)}
