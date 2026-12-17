@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useFeedback } from "../utils/feedback";
 import { keteranganAbsen, sortTanggal, statusAsal } from "../utils/rekap";
 
 const SARAN_ALASAN = [
@@ -33,6 +34,7 @@ export default function ModalBeritaAcara({
   onClose,
   onCetak,
 }) {
+  const { info } = useFeedback();
   // Catatan di kartu Amano (mis. "APK ERROR") dipakai sebagai alasan awal.
   const [items, setItems] = useState(() =>
     initialItems.map((it) => {
@@ -80,7 +82,7 @@ export default function ModalBeritaAcara({
         };
       });
     if (valid.length === 0) {
-      alert("Pilih minimal 1 tanggal untuk dibuatkan Berita Acara!");
+      info({ judul: "Belum ada tanggal dipilih", pesan: "Pilih minimal 1 tanggal untuk dibuatkan Berita Acara." });
       return;
     }
     let opsi = {};

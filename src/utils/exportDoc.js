@@ -140,10 +140,8 @@ export const generateBeritaAcaraMassal = (
   pengaturan = DEFAULT_PENGATURAN,
   opsi = {},
 ) => {
-  if (pekerjaBermasalahList.length === 0) {
-    alert("Tidak ada pekerja yang memiliki absensi bermasalah!");
-    return;
-  }
+  // Daftar kosong sudah dicegah di tampilan (DataGrid).
+  if (pekerjaBermasalahList.length === 0) return;
 
   // Menggabungkan setiap BA dengan tag pemutus halaman khusus MS Word
   const combinedBody = pekerjaBermasalahList

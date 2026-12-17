@@ -1,133 +1,193 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { DEFAULT_PENGATURAN } from "../utils/pengaturan";
+import { useFeedback } from "../utils/feedback";
 
-const FIELDS = [
-  { key: "namaPerusahaan", label: "Nama Perusahaan" },
-  { key: "namaProyek", label: "Nama Proyek" },
-  { key: "kota", label: "Kota (untuk tanggal tanda tangan)" },
-  { key: "unitDefault", label: "Unit Kerja Default" },
-  { key: "nominalUM", label: "Nominal Uang Makan (Rp/Porsi)", type: "number" },
+const GRUP = [
   {
-    key: "batasScanMasuk",
-    label: "Scan tunggal sebelum jam ini = jam masuk (0-23)",
-    type: "number",
-    max: 23,
+    judul: "Perusahaan & Proyek",
+    fields: [
+      { key: "namaPerusahaan", label: "Nama Perusahaan" },
+      { key: "namaProyek", label: "Nama Proyek" },
+      { key: "kota", label: "Kota (untuk tanggal tanda tangan)" },
+      { key: "unitDefault", label: "Unit Kerja Default" },
+    ],
   },
   {
-    key: "batasShiftMalam",
-    label: "Jam masuk mulai jam ini = shift malam, lembur diisi manual (0-23)",
-    type: "number",
-    max: 23,
+    judul: "Perhitungan",
+    fields: [
+      { key: "nominalUM", label: "Nominal Uang Makan (Rp/Porsi)", type: "number" },
+      {
+        key: "batasScanMasuk",
+        label: "Scan tunggal sebelum jam ini = jam masuk (0-23)",
+        type: "number",
+        max: 23,
+      },
+      {
+        key: "batasShiftMalam",
+        label: "Jam masuk mulai jam ini = shift malam, lembur diisi manual (0-23)",
+        type: "number",
+        max: 23,
+      },
+      {
+        key: "batasLemburHarian",
+        label: "Peringatan jika lembur lebih dari ... jam/hari",
+        type: "number",
+        max: 24,
+      },
+      {
+        key: "batasHariBeruntun",
+        label: "... selama berapa hari kerja berturut-turut (0 = matikan)",
+        type: "number",
+        max: 31,
+      },
+      {
+        key: "hariLibur",
+        label: "Tanggal libur (dd-mm-yyyy, pisahkan koma). Hari Minggu otomatis.",
+        wide: true,
+        optional: true,
+        placeholder: "25-12-2026, 01-01-2027",
+      },
+    ],
   },
   {
-    key: "batasLemburHarian",
-    label: "Peringatan jika lembur lebih dari ... jam/hari",
-    type: "number",
-    max: 24,
+    judul: "Tanda Tangan",
+    fields: [
+      { key: "ttdPersonaliaNama", label: "Personalia - Nama" },
+      { key: "ttdPersonaliaJabatan", label: "Personalia - Jabatan" },
+      { key: "ttdLogistikNama", label: "Logistik - Nama" },
+      { key: "ttdLogistikJabatan", label: "Logistik - Jabatan" },
+      { key: "ttdKepalaNama", label: "Kepala Workshop - Nama (boleh kosong)", optional: true },
+      { key: "ttdKepalaJabatan", label: "Kepala Workshop - Jabatan (boleh kosong)", optional: true },
+      { key: "ttdManajerNama", label: "Manajer - Nama" },
+      { key: "ttdManajerJabatan", label: "Manajer - Jabatan" },
+    ],
   },
-  {
-    key: "batasHariBeruntun",
-    label: "... selama berapa hari kerja berturut-turut (0 = matikan)",
-    type: "number",
-    max: 31,
-  },
-  {
-    key: "hariLibur",
-    label: "Tanggal libur (dd-mm-yyyy, pisahkan koma). Hari Minggu otomatis.",
-    wide: true,
-    optional: true,
-    placeholder: "25-12-2026, 01-01-2027",
-  },
-  { key: "ttdPersonaliaNama", label: "TTD Personalia - Nama" },
-  { key: "ttdPersonaliaJabatan", label: "TTD Personalia - Jabatan" },
-  { key: "ttdLogistikNama", label: "TTD Logistik - Nama" },
-  { key: "ttdLogistikJabatan", label: "TTD Logistik - Jabatan" },
-  { key: "ttdKepalaNama", label: "TTD Kepala Workshop - Nama (boleh kosong)", optional: true },
-  { key: "ttdKepalaJabatan", label: "TTD Kepala Workshop - Jabatan (boleh kosong)", optional: true },
-  { key: "ttdManajerNama", label: "TTD Manajer - Nama" },
-  { key: "ttdManajerJabatan", label: "TTD Manajer - Jabatan" },
 ];
 
-export default function Pengaturan({ pengaturan, onSave }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [form, setForm] = useState(pengaturan);
+const sama = (a, b) => Object.keys(DEFAULT_PENGATURAN).every((k) => String(a[k]) === String(b[k]));
 
-  const buka = () => {
-    setForm(pengaturan);
-    setIsOpen(true);
-  };
+export default function Pengaturan({ pengaturan, onSave, onBackup, onRestore }) {
+  const { toast, konfirmasi, info } = useFeedback();
+  const [form, setForm] = useState(pengaturan);
+  const fileRef = useRef(null);
+  const berubah = !sama(form, pengaturan);
 
   const handleSimpan = (e) => {
     e.preventDefault();
     onSave(form);
-    setIsOpen(false);
+    toast("Pengaturan disimpan.");
+  };
+
+  const handleDefault = async () => {
+    const ok = await konfirmasi({
+      judul: "Kembalikan pengaturan default?",
+      pesan: "Isian di form akan diganti nilai bawaan. Perubahan baru tersimpan setelah Anda klik Simpan.",
+      ok: "Kembalikan Default",
+    });
+    if (ok) setForm(DEFAULT_PENGATURAN);
+  };
+
+  const handleImport = (event) => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        onRestore(JSON.parse(e.target.result));
+      } catch {
+        info({
+          judul: "File tidak bisa dibaca",
+          pesan: "Pastikan file backup (.json) yang dipilih benar dan tidak rusak.",
+        });
+      }
+    };
+    reader.readAsText(file);
   };
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="flex justify-between items-center">
+    <section className="space-y-6">
+      <div>
         <h2 className="text-2xl font-bold text-gray-800">Pengaturan</h2>
-        {!isOpen && (
-          <button
-            onClick={buka}
-            className="px-4 py-2 bg-slate-600 text-white rounded hover:bg-slate-700 text-sm font-bold shadow"
-          >
-            Ubah Pengaturan
-          </button>
-        )}
+        <p className="text-sm text-gray-600">Dipakai di perhitungan, Berita Acara, slip gaji, dan Excel.</p>
       </div>
-      <p className="text-sm text-gray-600 mt-1">
-        Dipakai di Berita Acara dan Excel. Uang makan per porsi saat ini:{" "}
-        <b>Rp {Number(pengaturan.nominalUM).toLocaleString("id-ID")}</b>.
-      </p>
 
-      {isOpen && (
-        <form
-          onSubmit={handleSimpan}
-          className="bg-white p-6 rounded-lg shadow-md mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 border-t-4 border-slate-600"
-        >
-          {FIELDS.map(({ key, label, type, max, wide, optional, placeholder }) => (
-            <div key={key} className={wide ? "md:col-span-2" : ""}>
-              <label className="block text-sm font-medium text-gray-700">
-                {label}
-              </label>
-              <input
-                type={type || "text"}
-                min={type === "number" ? 0 : undefined}
-                max={max}
-                step={type === "number" ? "any" : undefined}
-                required={!optional}
-                placeholder={placeholder}
-                className="mt-1 p-2 w-full border rounded focus:ring-2 focus:ring-blue-500 outline-none"
-                value={form[key]}
-                onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-              />
+      <form onSubmit={handleSimpan} className="space-y-6">
+        {GRUP.map((g) => (
+          <fieldset key={g.judul} className="rounded-lg bg-white p-5 shadow">
+            <legend className="sr-only">{g.judul}</legend>
+            <h3 className="mb-3 font-bold text-gray-800">{g.judul}</h3>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {g.fields.map(({ key, label, type, max, wide, optional, placeholder }) => (
+                <label key={key} className={`block ${wide ? "md:col-span-2" : ""}`}>
+                  <span className="block text-sm font-medium text-gray-700">{label}</span>
+                  <input
+                    type={type || "text"}
+                    min={type === "number" ? 0 : undefined}
+                    max={max}
+                    step={type === "number" ? "any" : undefined}
+                    required={!optional}
+                    placeholder={placeholder}
+                    className="mt-1 w-full rounded border p-2 outline-none focus:ring-2 focus:ring-blue-500"
+                    value={form[key]}
+                    onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                  />
+                </label>
+              ))}
             </div>
-          ))}
-          <div className="md:col-span-2 flex flex-wrap gap-3 mt-2">
-            <button
-              type="submit"
-              className="flex-1 py-2 px-4 rounded text-white font-bold shadow bg-blue-600 hover:bg-blue-700"
-            >
-              Simpan Pengaturan
-            </button>
-            <button
-              type="button"
-              onClick={() => setForm(DEFAULT_PENGATURAN)}
-              className="py-2 px-4 bg-amber-500 text-white rounded hover:bg-amber-600 font-medium"
-            >
-              Kembalikan Default
-            </button>
+          </fieldset>
+        ))}
+
+        <div className="sticky bottom-0 -mx-2 flex flex-wrap items-center gap-3 rounded-lg border bg-white/95 p-3 shadow-lg backdrop-blur">
+          <button
+            type="submit"
+            disabled={!berubah}
+            className="rounded bg-blue-600 px-5 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+          >
+            Simpan Pengaturan
+          </button>
+          {berubah && (
             <button
               type="button"
-              onClick={() => setIsOpen(false)}
-              className="py-2 px-4 bg-gray-500 text-white rounded hover:bg-gray-600 font-medium"
+              onClick={() => setForm(pengaturan)}
+              className="rounded border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100"
             >
-              Batal
+              Batalkan Perubahan
             </button>
-          </div>
-        </form>
-      )}
-    </div>
+          )}
+          <button
+            type="button"
+            onClick={handleDefault}
+            className="ml-auto text-sm font-semibold text-amber-700 hover:underline"
+          >
+            Kembalikan Default
+          </button>
+          {berubah && <span className="w-full text-xs text-amber-700">Ada perubahan yang belum disimpan.</span>}
+        </div>
+      </form>
+
+      <div className="rounded-lg bg-white p-5 shadow">
+        <h3 className="font-bold text-gray-800">Backup &amp; Restore</h3>
+        <p className="mb-3 mt-1 text-sm text-gray-600">
+          Satu file berisi Master Pekerja, pengaturan, dan Riwayat Rekap. Simpan secara berkala,
+          karena data aplikasi hanya tersimpan di browser ini.
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <button
+            onClick={onBackup}
+            className="rounded bg-slate-700 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800"
+          >
+            Download Backup
+          </button>
+          <button
+            onClick={() => fileRef.current?.click()}
+            className="rounded border border-slate-400 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50"
+          >
+            Restore dari File…
+          </button>
+          <input type="file" accept=".json" ref={fileRef} onChange={handleImport} className="hidden" />
+        </div>
+      </div>
+    </section>
   );
 }

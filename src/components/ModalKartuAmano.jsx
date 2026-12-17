@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useFeedback } from "../utils/feedback";
 import {
   STATUS,
   hitungLembur,
@@ -36,6 +37,7 @@ const barisAwal = (pekerja) =>
  * onSimpan(perubahan: { [nama]: { [tanggal]: { masuk, pulang, catatan } } })
  */
 export default function ModalKartuAmano({ rekapData, tanggalList, pengaturan, onClose, onSimpan }) {
+  const { info } = useFeedback();
   const [isian, setIsian] = useState(() =>
     Object.fromEntries(rekapData.map((p) => [p.nama, barisAwal(p)])),
   );
@@ -65,7 +67,10 @@ export default function ModalKartuAmano({ rekapData, tanggalList, pengaturan, on
 
   const handleSimpan = () => {
     if (tidakValid.length > 0) {
-      alert("Format jam tidak valid (contoh benar: 18:00, 18.00, 24.10):\n- " + tidakValid.join("\n- "));
+      info({
+        judul: "Format jam tidak valid",
+        pesan: "Contoh yang benar: 18:00, 18.00, atau 24.10.\n\n- " + tidakValid.join("\n- "),
+      });
       return;
     }
     onSimpan(isian);

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { gajiDariRiwayat, periodeTeksRiwayat, trenLembur } from "../utils/riwayat";
 import { formatRupiah } from "../utils/gaji";
+import { useFeedback } from "../utils/feedback";
 
 const ringkas = (p) => p.tanggalAwal.substring(0, 5) + "–" + p.tanggalAkhir.substring(0, 5);
 
 // Download slip gaji dari riwayat: semua pekerja periode itu, atau satu pekerja.
-const cetakSlip = async (entri, pekerjaDB, pengaturan, nama) => {
+const cetakSlip = async (konfirmasi, entri, pekerjaDB, pengaturan, nama) => {
   const hasil = gajiDariRiwayat(entri, pekerjaDB, pengaturan);
   const pilih = (list) => (nama ? list.filter((n) => n === nama) : list);
   const daftar = nama ? hasil.daftar.filter((g) => g.nama === nama) : hasil.daftar;
@@ -17,28 +18,31 @@ const cetakSlip = async (entri, pekerjaDB, pengaturan, nama) => {
       `jadi tarif dan rekening diambil dari Master Pekerja saat ini.`;
     if (selisih.length > 0) {
       pesan +=
-        `\n\nTotal hasil hitung ulang BERBEDA dari total yang tersimpan untuk: ` +
-        `${selisih.join(", ")}. Kemungkinan tarif sudah berubah sejak periode itu.`;
+        `\n\nTotal hasil hitung ulang BERBEDA dari total yang tersimpan untuk:\n` +
+        selisih.map((n) => `- ${n}`).join("\n") +
+        `\n\nKemungkinan tarif sudah berubah sejak periode itu.`;
     }
-    if (!window.confirm(`${pesan}\n\nLanjutkan download slip?`)) return;
+    const ok = await konfirmasi({ judul: "Tarif dari Master saat ini", pesan, ok: "Download Slip" });
+    if (!ok) return;
   }
   const { generateSlipRiwayat } = await import("../utils/exportSlip");
   generateSlipRiwayat(daftar, periodeTeksRiwayat(entri), pengaturan, nama);
 };
 
 export default function Riwayat({ riwayat, onHapus, pekerjaDB = [], pengaturan }) {
+  const { konfirmasi, toast } = useFeedback();
   const [dipilih, setDipilih] = useState(null);
   const [tampil, setTampil] = useState("periode"); // periode | tren
 
   if (riwayat.length === 0) {
     return (
-      <div className="p-6 max-w-6xl mx-auto">
+      <section>
         <h2 className="text-2xl font-bold text-gray-800">Riwayat Rekap</h2>
         <p className="text-sm text-gray-600 mt-1">
           Belum ada riwayat. Setiap kali Export ke Excel, ringkasan periode tersebut disimpan di
           sini.
         </p>
-      </div>
+      </section>
     );
   }
 
@@ -51,7 +55,7 @@ export default function Riwayat({ riwayat, onHapus, pekerjaDB = [], pengaturan }
   );
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
+    <section>
       <div className="flex flex-col md:flex-row justify-between md:items-center gap-3 mb-4">
         <div>
           <h2 className="text-2xl font-bold text-gray-800">Riwayat Rekap</h2>
@@ -106,16 +110,25 @@ export default function Riwayat({ riwayat, onHapus, pekerjaDB = [], pengaturan }
                         {dipilih === r.id ? "Tutup" : "Detail"}
                       </button>
                       <button
-                        onClick={() => cetakSlip(r, pekerjaDB, pengaturan)}
+                        onClick={() => cetakSlip(konfirmasi, r, pekerjaDB, pengaturan)}
                         className="text-emerald-700 hover:text-emerald-900 font-semibold"
                         title="Download slip gaji semua pekerja periode ini"
                       >
                         Slip Gaji
                       </button>
                       <button
-                        onClick={() =>
-                          window.confirm(`Hapus riwayat periode ${r.periode}?`) && onHapus(r.id)
-                        }
+                        onClick={async () => {
+                          const ok = await konfirmasi({
+                            judul: "Hapus riwayat?",
+                            pesan: `Riwayat periode ${r.periode} akan dihapus. Slip gaji periode ini tidak bisa di-download lagi.`,
+                            ok: "Hapus",
+                            bahaya: true,
+                          });
+                          if (ok) {
+                            onHapus(r.id);
+                            toast(`Riwayat ${r.periode} dihapus.`, "info");
+                          }
+                        }}
                         className="text-red-600 hover:text-red-900 font-semibold"
                       >
                         Hapus
@@ -153,7 +166,7 @@ export default function Riwayat({ riwayat, onHapus, pekerjaDB = [], pengaturan }
                       <td className="px-3 py-1.5 text-right">{formatRupiah(p.jumlah)}</td>
                       <td className="px-3 py-1.5 text-center">
                         <button
-                          onClick={() => cetakSlip(detail, pekerjaDB, pengaturan, p.nama)}
+                          onClick={() => cetakSlip(konfirmasi, detail, pekerjaDB, pengaturan, p.nama)}
                           className="text-emerald-700 hover:text-emerald-900 font-semibold text-xs"
                         >
                           Download
@@ -214,6 +227,6 @@ export default function Riwayat({ riwayat, onHapus, pekerjaDB = [], pengaturan }
           </table>
         </div>
       )}
-    </div>
+    </section>
   );
 }
