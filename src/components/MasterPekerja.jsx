@@ -1,11 +1,7 @@
 import { useState, useRef } from "react";
-import {
-  FORM_PEKERJA_KOSONG,
-  normalizeNama,
-  sanitizePekerjaList,
-} from "../utils/pekerja";
+import { FORM_PEKERJA_KOSONG, normalizeNama } from "../utils/pekerja";
 
-export default function MasterPekerja({ pekerjaList, onChange }) {
+export default function MasterPekerja({ pekerjaList, onChange, onBackup, onRestore }) {
   const [formData, setFormData] = useState(FORM_PEKERJA_KOSONG);
   const [editingId, setEditingId] = useState(null);
 
@@ -71,25 +67,10 @@ export default function MasterPekerja({ pekerjaList, onChange }) {
     }
   };
 
-  // --- FUNGSI EXPORT (BACKUP) ---
-  const handleExportBackup = async () => {
-    if (pekerjaList.length === 0) {
-      alert("Tidak ada data pekerja untuk diexport!");
-      return;
-    }
-    const { saveAs } = await import("file-saver");
-    const blob = new Blob([JSON.stringify(pekerjaList, null, 2)], {
-      type: "application/json",
-    });
-    const today = new Date().toISOString().split("T")[0];
-    saveAs(blob, `Backup_Master_Pekerja_${today}.json`);
-  };
-
-  // --- FUNGSI IMPORT (RESTORE) ---
+  // --- IMPORT (RESTORE): baca file, validasi & konfirmasi di App ---
   const handleImportBackup = (event) => {
     const file = event.target.files[0];
     if (!file) return;
-
     const reader = new FileReader();
     reader.onload = (e) => {
       let parsed;
@@ -99,29 +80,8 @@ export default function MasterPekerja({ pekerjaList, onChange }) {
         alert("Gagal membaca file. Pastikan file backup (.json) tidak rusak.");
         return;
       }
-
-      const { data, errors } = sanitizePekerjaList(parsed);
-      if (data.length === 0) {
-        alert(
-          "Format file tidak valid. Pastikan Anda mengunggah file Backup (.json) yang benar." +
-            (errors.length ? "\n\n" + errors.slice(0, 5).join("\n") : ""),
-        );
-        return;
-      }
-
-      const pesan =
-        `Restore akan MENGGANTI ${pekerjaList.length} data pekerja saat ini ` +
-        `dengan ${data.length} data dari file.` +
-        (errors.length
-          ? `\n\n${errors.length} baris dilewati karena tidak valid:\n` +
-            errors.slice(0, 5).join("\n")
-          : "") +
-        "\n\nLanjutkan?";
-      if (!window.confirm(pesan)) return;
-
-      onChange(data);
+      onRestore(parsed);
       resetForm();
-      alert("Data Master Pekerja berhasil dipulihkan (Restore)!");
     };
     reader.readAsText(file);
     // Reset nilai input agar bisa mengunggah file yang sama lagi jika diperlukan
@@ -140,7 +100,7 @@ export default function MasterPekerja({ pekerjaList, onChange }) {
   });
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
+    <div id="master-pekerja" className="p-6 max-w-6xl mx-auto">
       <div className="flex flex-col md:flex-row justify-between items-center mb-6">
         <h2 className="text-2xl font-bold text-gray-800">
           Master Data Pekerja
@@ -149,7 +109,8 @@ export default function MasterPekerja({ pekerjaList, onChange }) {
         {/* TOMBOL EXPORT DAN IMPORT */}
         <div className="flex space-x-3 mt-4 md:mt-0">
           <button
-            onClick={handleExportBackup}
+            onClick={onBackup}
+            title="Master pekerja, pengaturan, dan riwayat"
             className="px-4 py-2 bg-slate-600 text-white rounded hover:bg-slate-700 text-sm font-bold shadow transition-colors"
           >
             Export Data (Backup)

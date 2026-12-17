@@ -1,8 +1,12 @@
 import ExcelJS from "exceljs";
 import { convertTerbilang } from "./terbilang.js";
-import { findPekerja, getUnitKerja } from "./pekerja.js";
-import { hitungTotal } from "./rekap.js";
+import { hitungGajiSemua } from "./gaji.js";
+import { jenisHari, parseHariLibur } from "./kalender.js";
 import { DEFAULT_PENGATURAN } from "./pengaturan.js";
+
+const isi = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+const FILL_LIBUR = isi("FFD9D9D9");
+const FILL_EDIT = isi("FFE9D5FF");
 
 const BORDER_TIPIS = {
   top: { style: "thin" },
@@ -20,21 +24,11 @@ export const buildWorkbook = (
   const { unitDefault, nominalUM } = pengaturan;
 
   // Satu sumber data per pekerja: dipakai untuk urutan, grup, dan isi baris.
-  const baris = rekapData
-    .map((pekerja) => {
-      const db = findPekerja(pekerjaDB, pekerja.nama) || {};
-      return {
-        pekerja,
-        db,
-        unit: getUnitKerja(db, unitDefault),
-        total: hitungTotal(pekerja, tanggalList, Boolean(db.statusUM)),
-      };
-    })
-    .sort(
-      (a, b) =>
-        a.unit.localeCompare(b.unit) ||
-        a.pekerja.nama.toLowerCase().localeCompare(b.pekerja.nama.toLowerCase()),
-    );
+  const baris = hitungGajiSemua(rekapData, pekerjaDB, tanggalList, pengaturan).map(
+    ({ pekerja, gaji }) => ({ pekerja, gaji, db: gaji.db, unit: gaji.unit, total: gaji }),
+  );
+  const liburSet = parseHariLibur(pengaturan.hariLibur);
+  const kolomLibur = tanggalList.map((t) => jenisHari(t, liburSet) !== "");
 
   const wb = new ExcelJS.Workbook();
   const periodeText =
@@ -90,10 +84,12 @@ export const buildWorkbook = (
   wsAbsen.mergeCells(4, colAbsen + 2, 5, colAbsen + 2);
 
   [4, 5].forEach((r) =>
-    wsAbsen.getRow(r).eachCell({ includeEmpty: true }, (c) => {
+    wsAbsen.getRow(r).eachCell({ includeEmpty: true }, (c, num) => {
       c.font = { bold: true };
       c.alignment = { horizontal: "center", vertical: "middle" };
       c.border = BORDER_TIPIS;
+      const k = Math.floor((num - 4) / 2);
+      if (num >= 4 && kolomLibur[k]) c.fill = FILL_LIBUR;
     }),
   );
 
@@ -113,8 +109,24 @@ export const buildWorkbook = (
         if (c.value === 0) c.value = "";
         else c.numFmt = "0.0";
       }
+      // Kolom tanggal: tandai Minggu/libur dan sel yang diedit manual.
+      const k = Math.floor((num - 4) / 2);
+      if (num >= 4 && k < tanggalList.length) {
+        const hari = pekerja.absen[tanggalList[k]];
+        const field = (num - 4) % 2 === 0 ? "H" : "L";
+        if (hari?.diedit && hari.asli && (hari[field] || 0) !== hari.asli[field]) {
+          c.fill = FILL_EDIT;
+          c.note = `Diedit manual. Nilai dari PDF: ${field} = ${hari.asli[field]}`;
+        } else if (kolomLibur[k]) {
+          c.fill = FILL_LIBUR;
+        }
+      }
     });
   });
+
+  wsAbsen.addRow([]);
+  const ket = wsAbsen.addRow(["", "Keterangan: abu-abu = hari Minggu/libur, ungu = diedit manual (lihat komentar sel)"]);
+  ket.getCell(2).font = { italic: true, size: 9 };
 
   wsAbsen.getColumn(1).width = 5;
   wsAbsen.getColumn(2).width = 25;
@@ -199,10 +211,8 @@ export const buildWorkbook = (
       noUrut = 1;
     }
 
-    const upahHarian = Number(db.upahHarian) || 0;
-    const upahLembur = Number(db.upahLembur) || 0;
-    const totalDiterima =
-      total.H * upahHarian + total.L * upahLembur + total.UM * nominalUM;
+    const { upahHarian, upahLembur } = total;
+    const totalDiterima = total.jumlah;
 
     groupSubtotal += totalDiterima;
     grandTotal += totalDiterima;

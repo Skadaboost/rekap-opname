@@ -11,11 +11,32 @@ const FIELDS = [
     key: "batasScanMasuk",
     label: "Scan tunggal sebelum jam ini = jam masuk (0-23)",
     type: "number",
+    max: 23,
   },
   {
     key: "batasShiftMalam",
     label: "Jam masuk mulai jam ini = shift malam, lembur diisi manual (0-23)",
     type: "number",
+    max: 23,
+  },
+  {
+    key: "batasLemburHarian",
+    label: "Peringatan jika lembur lebih dari ... jam/hari",
+    type: "number",
+    max: 24,
+  },
+  {
+    key: "batasHariBeruntun",
+    label: "... selama berapa hari kerja berturut-turut (0 = matikan)",
+    type: "number",
+    max: 31,
+  },
+  {
+    key: "hariLibur",
+    label: "Tanggal libur (dd-mm-yyyy, pisahkan koma). Hari Minggu otomatis.",
+    wide: true,
+    optional: true,
+    placeholder: "25-12-2026, 01-01-2027",
   },
   { key: "ttdPersonaliaNama", label: "TTD Personalia - Nama" },
   { key: "ttdPersonaliaJabatan", label: "TTD Personalia - Jabatan" },
@@ -63,16 +84,18 @@ export default function Pengaturan({ pengaturan, onSave }) {
           onSubmit={handleSimpan}
           className="bg-white p-6 rounded-lg shadow-md mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 border-t-4 border-slate-600"
         >
-          {FIELDS.map(({ key, label, type }) => (
-            <div key={key}>
+          {FIELDS.map(({ key, label, type, max, wide, optional, placeholder }) => (
+            <div key={key} className={wide ? "md:col-span-2" : ""}>
               <label className="block text-sm font-medium text-gray-700">
                 {label}
               </label>
               <input
                 type={type || "text"}
                 min={type === "number" ? 0 : undefined}
-                max={key.startsWith("batas") ? 23 : undefined}
-                required
+                max={max}
+                step={type === "number" ? "any" : undefined}
+                required={!optional}
+                placeholder={placeholder}
                 className="mt-1 p-2 w-full border rounded focus:ring-2 focus:ring-blue-500 outline-none"
                 value={form[key]}
                 onChange={(e) => setForm({ ...form, [key]: e.target.value })}

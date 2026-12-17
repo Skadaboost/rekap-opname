@@ -97,11 +97,15 @@ test("applyEdit: tidak hadir mengosongkan lembur, edit tidak menandai bermasalah
     absen: { "01-12-2026": { H: 1, L: 7 }, "02-12-2026": { H: 0, L: 0 } },
   };
   const a = applyEdit(p, "01-12-2026", "H", "0");
-  assert.deepEqual(a.absen["01-12-2026"], { H: 0, L: 0, diedit: true });
+  assert.deepEqual(a.absen["01-12-2026"], { H: 0, L: 0, asli: { H: 1, L: 7 }, diedit: true });
   assert.deepEqual(a.tglBermasalah, []);
 
   const b = applyEdit(p, "02-12-2026", "L", "3");
-  assert.deepEqual(b.absen["02-12-2026"], { H: 1, L: 3, diedit: true });
+  assert.deepEqual(b.absen["02-12-2026"], { H: 1, L: 3, asli: { H: 0, L: 0 }, diedit: true });
+
+  // dikembalikan ke nilai PDF -> tidak lagi ditandai diedit
+  const kembali = applyEdit(applyEdit(a, "01-12-2026", "H", "1"), "01-12-2026", "L", "7");
+  assert.equal(kembali.absen["01-12-2026"].diedit, false);
 
   const c = applyEdit(p, "01-12-2026", "H", "-5");
   assert.equal(c.absen["01-12-2026"].H, 0);

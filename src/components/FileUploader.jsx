@@ -43,7 +43,7 @@ export default function FileUploader({ onDataExtracted }) {
         );
       }
 
-      onDataExtracted(fullTextArray);
+      onDataExtracted(fullTextArray, file.name);
     } catch (error) {
       console.error(error);
       setErrorMsg(

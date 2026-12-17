@@ -6,15 +6,25 @@ Semua proses berjalan di browser; tidak ada data yang dikirim ke server.
 
 ## Alur pemakaian
 
-1. **Master Pekerja**: isi nama, unit kerja, upah harian, upah lembur, hak uang
-   makan, dan rekening. Data tersimpan di browser (`localStorage`), jadi
-   **rutin lakukan Export Data (Backup)**.
-2. **Pengaturan**: nama perusahaan/proyek, kota, nominal uang makan, batas jam,
-   dan penandatangan.
-3. **Upload PDF presensi**: tabel H (hadir) & L (jam lembur) per tanggal bisa
-   diedit. Arahkan kursor ke sel untuk melihat jam masuk/pulang.
-4. **Cetak Berita Acara** (per pekerja atau gabungan 1 file) dan
-   **Export ke Excel** (sheet *Absen* dan *Rekap*).
+1. **Upload PDF presensi**. Aplikasi langsung mencocokkan hasil bacaannya dengan
+   ringkasan di header PDF (Total Presensi, Tidak Absen Pulang, Jumlah Hari).
+   Kalau tidak cocok, muncul peringatan merah.
+2. **Master Pekerja**. Nama dari PDF yang belum terdaftar bisa ditambahkan
+   sekali klik ("Tambahkan ke Master"), lalu lengkapi upah, hak UM, dan rekening.
+3. **Edit tabel**. Rekap tersimpan otomatis, jadi aman walaupun halaman
+   di-refresh. Sel yang diedit berwarna ungu (nilai asli dari PDF terlihat di
+   tooltip dan di komentar sel Excel). Hari Minggu/libur berwarna abu-abu, dan
+   lembur di atas batas berwarna oranye.
+4. **Cetak**:
+   - **Berita Acara** (per pekerja atau gabungan), dengan kolom Alasan dan
+     pilihan mengisi hari/tanggal pembuatan otomatis.
+   - **Slip Gaji** per pekerja (2 slip per halaman A4).
+   - **Excel** (sheet *Absen* dan *Rekap*). Setiap export juga disimpan ke
+     **Riwayat Rekap** (ringkasan per periode dan tren lembur).
+5. **Backup**. "Export Data (Backup)" menyimpan master pekerja, pengaturan, dan
+   riwayat dalam satu file. File backup lama (hanya master) tetap bisa di-restore.
+
+Semua data tersimpan di browser (`localStorage`), jadi **rutin lakukan backup**.
 
 ## Aturan perhitungan
 
@@ -36,6 +46,11 @@ Semua proses berjalan di browser; tidak ada data yang dikirim ke server.
 - Jam masuk ≥ *batas shift malam* (default 15.00) ditandai **kuning**: lembur
   shift malam diisi manual.
 - Mengisi H = 0 otomatis mengosongkan lembur & uang makan hari itu.
+- Peringatan lembur berlebih: lembur > *batas harian* (default 6 jam) selama
+  *N hari kerja berturut-turut* (default 3). Hari tidak masuk tidak memutus
+  hitungan.
+- Hari Minggu dan tanggal libur (diisi di Pengaturan) hanya **ditandai**; tarif
+  upah tidak berubah.
 
 ## Pengembangan
 
@@ -53,5 +68,7 @@ Struktur utama:
 - `src/utils/rekap.js`: parsing teks PDF, aturan lembur & uang makan
 - `src/utils/pekerja.js`: master pekerja, pencocokan nama, validasi restore
 - `src/utils/pengaturan.js`: pengaturan aplikasi
-- `src/utils/exportExcel.js`, `src/utils/exportDoc.js`: file Excel & Word
+- `src/utils/gaji.js`: perhitungan gaji (dipakai Excel, slip, riwayat)
+- `src/utils/kalender.js`, `sesi.js`, `riwayat.js`, `backup.js`
+- `src/utils/exportExcel.js`, `exportDoc.js`, `exportSlip.js`: file Excel & Word
 - `test/`: unit test

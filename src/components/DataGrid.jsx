@@ -7,76 +7,68 @@ import { findPekerja, getUnitKerja } from "../utils/pekerja";
 import {
   STATUS,
   applyEdit,
-  buildRekap,
+  bandingkanHeader,
+  cekLemburBerlebih,
   hitungTotal,
-  keteranganAbsen,
-  sortTanggal,
 } from "../utils/rekap";
+import { jenisHari, namaHari, parseHariLibur } from "../utils/kalender";
+import { labelPeriode } from "../utils/sesi";
+import ModalBeritaAcara from "./ModalBeritaAcara";
 
 const LABEL_STATUS = {
   [STATUS.TANPA_PULANG]: "Tidak ada scan pulang",
   [STATUS.TANPA_MASUK]: "Tidak ada scan masuk",
-  [STATUS.SHIFT_MALAM]: "Shift malam: lembur diisi manual",
   [STATUS.TANPA_SCAN]: "Tidak ada scan masuk & pulang",
+  [STATUS.SHIFT_MALAM]: "Shift malam: lembur diisi manual",
 };
 
-const tooltipHari = (hari) => {
-  if (!hari || !hari.status) return "Tidak ada data presensi";
-  const baris = [
-    `Masuk: ${hari.jamMasuk || "-"}`,
-    `Pulang: ${hari.jamPulang || "-"}`,
-  ];
-  if (LABEL_STATUS[hari.status]) baris.push(LABEL_STATUS[hari.status]);
-  if (hari.diedit) baris.push("Sudah diedit manual");
+const tooltipHari = (hari, tgl, jenis) => {
+  const baris = [`${namaHari(tgl)}, ${tgl}${jenis ? ` (${jenis})` : ""}`];
+  if (!hari || !hari.status) baris.push("Tidak ada data presensi");
+  else {
+    baris.push(`Masuk: ${hari.jamMasuk || "-"}`, `Pulang: ${hari.jamPulang || "-"}`);
+    if (LABEL_STATUS[hari.status]) baris.push(LABEL_STATUS[hari.status]);
+  }
+  if (hari?.diedit) baris.push(`Diedit manual (PDF: H ${hari.asli?.H}, L ${hari.asli?.L})`);
   return baris.join("\n");
 };
 
-const warnaSel = (pekerja, tgl) => {
-  if (pekerja.tglBermasalah.includes(tgl)) return "bg-red-100";
-  if (pekerja.absen[tgl]?.status === STATUS.SHIFT_MALAM) return "bg-amber-100";
-  return "";
-};
-
-// Daftar tanggal terpilih -> item Berita Acara (urut, dengan keterangan absen).
-const keItemBA = (pekerja, selectedTgl) =>
-  sortTanggal(selectedTgl).map((tanggal) => ({
-    tanggal,
-    absen: keteranganAbsen(pekerja.absen[tanggal]?.status),
-  }));
+const formatWaktu = (iso) =>
+  iso
+    ? new Date(iso).toLocaleString("id-ID", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
 
 export default function DataGrid({
-  rawTextData,
+  sesi,
   pekerjaDB,
   pengaturan,
+  onRekapChange,
   onReset,
+  onTambahPekerja,
+  onExported,
 }) {
-  const [initialData] = useState(() => buildRekap(rawTextData, pengaturan));
-  const { tanggalList } = initialData;
-  const [rekapData, setRekapData] = useState(initialData.rekapData);
+  const { tanggalList, rekapData } = sesi;
   const [isExporting, setIsExporting] = useState(false);
+  const [modal, setModal] = useState(null); // { judul, items }
 
-  const [modalBA, setModalBA] = useState({
-    isOpen: false,
-    nama: "",
-    unit: "",
-    selectedTgl: [],
-  });
-  const [modalMassal, setModalMassal] = useState({ isOpen: false, items: [] });
+  const liburSet = parseHariLibur(pengaturan.hariLibur);
+  const jenisPerTanggal = Object.fromEntries(
+    tanggalList.map((t) => [t, jenisHari(t, liburSet)]),
+  );
 
-  // Info master per pekerja dihitung ulang setiap render, jadi perubahan
-  // Master Pekerja (unit, hak UM, upah) langsung terlihat di tabel.
+  // Info master dihitung ulang setiap render, jadi perubahan Master Pekerja
+  // (unit, hak UM, upah) langsung terlihat di tabel.
   const infoPekerja = (nama) => {
     const db = findPekerja(pekerjaDB, nama);
-    return {
-      db,
-      unit: getUnitKerja(db, pengaturan.unitDefault),
-      hakUM: Boolean(db?.statusUM),
-    };
+    return { db, unit: getUnitKerja(db, pengaturan.unitDefault), hakUM: Boolean(db?.statusUM) };
   };
 
-  const belumTerdaftar = rekapData
-    .filter((p) => !findPekerja(pekerjaDB, p.nama))
-    .map((p) => p.nama);
+  const belumTerdaftar = rekapData.filter((p) => !findPekerja(pekerjaDB, p.nama)).map((p) => p.nama);
   const upahKosong = rekapData
     .filter((p) => {
       const db = findPekerja(pekerjaDB, p.nama);
@@ -84,58 +76,32 @@ export default function DataGrid({
     })
     .map((p) => p.nama);
   const jumlahPerluCek = rekapData.reduce(
-    (n, p) =>
-      n +
-      tanggalList.filter((t) => p.absen[t]?.status === STATUS.SHIFT_MALAM)
-        .length,
+    (n, p) => n + tanggalList.filter((t) => p.absen[t]?.status === STATUS.SHIFT_MALAM).length,
     0,
   );
+  const cekLembur = Object.fromEntries(
+    rekapData.map((p) => [
+      p.nama,
+      cekLemburBerlebih(p, tanggalList, pengaturan.batasLemburHarian, pengaturan.batasHariBeruntun),
+    ]),
+  );
+  const lemburBeruntun = rekapData.filter((p) => cekLembur[p.nama].peringatanBeruntun);
+  const validasi = sesi.ringkasan ? bandingkanHeader(sesi.header, sesi.ringkasan) : null;
 
   const handleInputChange = (nama, tanggal, field, value) => {
-    setRekapData((prev) =>
-      prev.map((p) =>
-        p.nama === nama ? applyEdit(p, tanggal, field, value) : p,
-      ),
+    onRekapChange(
+      rekapData.map((p) => (p.nama === nama ? applyEdit(p, tanggal, field, value) : p)),
     );
   };
 
-  const findRekap = (nama) => rekapData.find((p) => p.nama === nama);
-
-  // --- Modal individu ---
-  const handleBukaModal = (pekerja, unit) => {
-    setModalBA({
-      isOpen: true,
-      nama: pekerja.nama,
-      unit,
-      selectedTgl: [...pekerja.tglBermasalah],
+  // --- Berita Acara ---
+  const bukaModalIndividu = (pekerja, unit) =>
+    setModal({
+      judul: `Berita Acara: ${pekerja.nama}`,
+      items: [{ nama: pekerja.nama, unitKerja: unit, selectedTgl: [...pekerja.tglBermasalah] }],
     });
-  };
 
-  const toggleTglIndividu = (tgl) => {
-    setModalBA((prev) => ({
-      ...prev,
-      selectedTgl: prev.selectedTgl.includes(tgl)
-        ? prev.selectedTgl.filter((d) => d !== tgl)
-        : [...prev.selectedTgl, tgl],
-    }));
-  };
-
-  const handleCetakBA = () => {
-    if (modalBA.selectedTgl.length === 0) {
-      alert("Pilih minimal 1 tanggal untuk dibuatkan Berita Acara!");
-      return;
-    }
-    generateBeritaAcara(
-      modalBA.nama,
-      modalBA.unit,
-      keItemBA(findRekap(modalBA.nama), modalBA.selectedTgl),
-      pengaturan,
-    );
-    setModalBA((prev) => ({ ...prev, isOpen: false }));
-  };
-
-  // --- Modal massal ---
-  const handleBukaModalMassal = () => {
+  const bukaModalMassal = () => {
     const items = rekapData
       .filter((p) => p.tglBermasalah.length > 0)
       .map((p) => ({
@@ -143,52 +109,30 @@ export default function DataGrid({
         unitKerja: infoPekerja(p.nama).unit,
         selectedTgl: [...p.tglBermasalah],
       }));
-
     if (items.length === 0) {
       alert("Tidak ada pekerja yang memiliki absensi bermasalah!");
       return;
     }
-    setModalMassal({ isOpen: true, items });
+    setModal({ judul: "Berita Acara Massal (1 File)", items });
   };
 
-  const handleToggleTanggalMassal = (namaPekerja, tgl) => {
-    setModalMassal((prev) => ({
-      ...prev,
-      items: prev.items.map((item) => {
-        if (item.nama !== namaPekerja) return item;
-        const selectedTgl = item.selectedTgl.includes(tgl)
-          ? item.selectedTgl.filter((d) => d !== tgl)
-          : [...item.selectedTgl, tgl];
-        return { ...item, selectedTgl };
-      }),
-    }));
-  };
-
-  const handleCetakMassalConfirm = () => {
-    const validList = modalMassal.items
-      .filter((item) => item.selectedTgl.length > 0)
-      .map((item) => ({
-        nama: item.nama,
-        unitKerja: item.unitKerja,
-        tanggalItems: keItemBA(findRekap(item.nama), item.selectedTgl),
-      }));
-
-    if (validList.length === 0) {
-      alert("Pilih minimal 1 tanggal pada salah satu pekerja untuk dicetak!");
-      return;
+  const handleCetak = (items, opsi) => {
+    if (items.length === 1 && modal.items.length === 1) {
+      const it = items[0];
+      generateBeritaAcara(it.nama, it.unitKerja, it.tanggalItems, pengaturan, opsi);
+    } else {
+      const periode = labelPeriode(tanggalList).replace(" s.d. ", "_sd_");
+      generateBeritaAcaraMassal(items, periode, pengaturan, opsi);
     }
-
-    const periodeText =
-      tanggalList.length > 0
-        ? `${tanggalList[0]}_sd_${tanggalList[tanggalList.length - 1]}`
-        : "";
-    generateBeritaAcaraMassal(validList, periodeText, pengaturan);
-    setModalMassal({ isOpen: false, items: [] });
+    setModal(null);
   };
 
-  // --- Export Excel ---
-  const handleExportExcel = async () => {
+  // --- Peringatan sebelum export ---
+  const konfirmasiPeringatan = () => {
     const peringatan = [];
+    if (validasi?.tersedia && !validasi.semuaCocok) {
+      peringatan.push("Hasil baca PDF TIDAK COCOK dengan ringkasan di header PDF.");
+    }
     if (belumTerdaftar.length > 0) {
       peringatan.push(
         `${belumTerdaftar.length} pekerja belum terdaftar di Master Pekerja (upah dihitung Rp 0):\n- ` +
@@ -202,25 +146,21 @@ export default function DataGrid({
       );
     }
     if (jumlahPerluCek > 0) {
-      peringatan.push(
-        `${jumlahPerluCek} hari shift malam belum tentu sudah diisi lemburnya.`,
-      );
+      peringatan.push(`${jumlahPerluCek} hari shift malam belum tentu sudah diisi lemburnya.`);
     }
-    if (
-      peringatan.length > 0 &&
-      !window.confirm(
-        "PERHATIAN:\n\n" +
-          peringatan.join("\n\n") +
-          "\n\nTetap export ke Excel?",
-      )
-    ) {
-      return;
-    }
+    return (
+      peringatan.length === 0 ||
+      window.confirm("PERHATIAN:\n\n" + peringatan.join("\n\n") + "\n\nTetap lanjutkan?")
+    );
+  };
 
+  const handleExportExcel = async () => {
+    if (!konfirmasiPeringatan()) return;
     setIsExporting(true);
     try {
       const { generateExcel } = await import("../utils/exportExcel");
       await generateExcel(tanggalList, rekapData, pekerjaDB, pengaturan);
+      onExported();
     } catch (error) {
       console.error(error);
       alert("Gagal membuat file Excel: " + (error?.message || error));
@@ -229,16 +169,19 @@ export default function DataGrid({
     }
   };
 
+  const handleSlipGaji = async () => {
+    if (!konfirmasiPeringatan()) return;
+    const { generateSlipGaji } = await import("../utils/exportSlip");
+    generateSlipGaji(tanggalList, rekapData, pekerjaDB, pengaturan);
+  };
+
   if (rekapData.length === 0) {
     return (
       <div className="p-6 bg-white rounded-lg shadow-md mb-8 border-t-4 border-red-500">
-        <h2 className="text-xl font-bold text-gray-800 mb-2">
-          Data presensi tidak ditemukan
-        </h2>
+        <h2 className="text-xl font-bold text-gray-800 mb-2">Data presensi tidak ditemukan</h2>
         <p className="text-sm text-gray-600 mb-4">
-          Tidak ada baris dengan format tanggal (dd-mm-yyyy) diikuti nama
-          pekerja di PDF ini. Pastikan file yang diunggah adalah laporan
-          presensi yang benar.
+          Tidak ada baris dengan format tanggal (dd-mm-yyyy) diikuti nama pekerja di PDF ini.
+          Pastikan file yang diunggah adalah laporan presensi yang benar.
         </p>
         <button
           onClick={onReset}
@@ -252,62 +195,125 @@ export default function DataGrid({
 
   return (
     <div className="p-6 bg-white rounded-lg shadow-md mb-8 border-t-4 border-green-500 max-w-full overflow-hidden relative">
-      <div className="flex flex-col md:flex-row justify-between items-center mb-4">
-        <h2 className="text-xl font-bold text-gray-800">
-          Langkah 2: Preview & Edit Rekap Opname
-        </h2>
-        <div className="mt-4 md:mt-0 flex flex-wrap gap-2">
+      <div className="flex flex-col lg:flex-row justify-between lg:items-center mb-4 gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-gray-800">Langkah 2: Preview &amp; Edit Rekap Opname</h2>
+          <p className="text-xs text-gray-500 mt-1">
+            Periode {labelPeriode(tanggalList)}
+            {sesi.namaFile && <> · {sesi.namaFile}</>}
+            {sesi.diubah && <> · tersimpan otomatis {formatWaktu(sesi.diubah)}</>}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
           <button
             onClick={onReset}
             className="px-4 py-2 bg-gray-500 text-white rounded hover:bg-gray-600 text-sm font-medium"
           >
-            Batal / Upload Ulang
+            Selesai / Upload Baru
           </button>
           <button
-            onClick={handleBukaModalMassal}
+            onClick={bukaModalMassal}
             className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 text-sm font-bold shadow"
           >
             Cetak Semua BA (1 File)
+          </button>
+          <button
+            onClick={handleSlipGaji}
+            className="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700 text-sm font-bold shadow"
+          >
+            Cetak Slip Gaji
           </button>
           <button
             onClick={handleExportExcel}
             disabled={isExporting}
             className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 text-sm font-bold shadow disabled:opacity-60"
           >
-            {isExporting ? "Membuat Excel..." : "Export ke Excel (Selesai)"}
+            {isExporting ? "Membuat Excel..." : "Export ke Excel"}
           </button>
         </div>
       </div>
 
+      {/* Validasi terhadap ringkasan di header PDF */}
+      {validasi?.tersedia && (
+        <div
+          className={`mb-3 p-3 rounded border text-sm ${
+            validasi.semuaCocok
+              ? "border-green-300 bg-green-50 text-green-900"
+              : "border-red-400 bg-red-50 text-red-900"
+          }`}
+        >
+          <b>
+            {validasi.semuaCocok
+              ? "✓ Hasil baca cocok dengan ringkasan PDF"
+              : "✗ Hasil baca TIDAK cocok dengan ringkasan PDF. Periksa kembali, format laporan mungkin berubah."}
+          </b>
+          <span className="ml-1">
+            {validasi.cek
+              .map((c) => `${c.label}: PDF ${c.pdf} / aplikasi ${c.aplikasi}${c.cocok ? "" : " ✗"}`)
+              .join(" · ")}
+          </span>
+          {sesi.header?.proyek &&
+            sesi.header.proyek.toLowerCase() !== pengaturan.namaProyek.toLowerCase() && (
+              <p className="mt-1 text-amber-800">
+                Proyek di PDF ({sesi.header.proyek}) berbeda dengan Pengaturan (
+                {pengaturan.namaProyek}).
+              </p>
+            )}
+        </div>
+      )}
+
       {(belumTerdaftar.length > 0 || upahKosong.length > 0) && (
-        <div className="mb-4 p-3 rounded border border-amber-300 bg-amber-50 text-sm text-amber-900 space-y-1">
+        <div className="mb-3 p-3 rounded border border-amber-300 bg-amber-50 text-sm text-amber-900 space-y-2">
           {belumTerdaftar.length > 0 && (
-            <p>
-              <b>{belumTerdaftar.length} pekerja belum terdaftar</b> di Master
-              Pekerja, upahnya akan dihitung Rp 0. Pastikan ejaan namanya sama
-              dengan di PDF: {belumTerdaftar.join(", ")}.
-            </p>
+            <div className="flex flex-col md:flex-row md:items-center gap-2 justify-between">
+              <p>
+                <b>{belumTerdaftar.length} pekerja belum terdaftar</b> di Master Pekerja, upahnya
+                dihitung Rp 0: {belumTerdaftar.join(", ")}.
+              </p>
+              <button
+                onClick={() => onTambahPekerja(belumTerdaftar)}
+                className="shrink-0 px-3 py-1.5 bg-amber-600 text-white rounded hover:bg-amber-700 text-xs font-bold shadow"
+              >
+                Tambahkan ke Master
+              </button>
+            </div>
           )}
           {upahKosong.length > 0 && (
             <p>
-              <b>Upah masih 0</b> untuk: {upahKosong.join(", ")}.
+              <b>Upah masih 0</b> untuk: {upahKosong.join(", ")}. Lengkapi lewat tombol Edit di
+              Master Pekerja.
             </p>
           )}
         </div>
       )}
 
-      <div className="mb-3 flex flex-wrap gap-4 text-xs text-gray-600">
+      {lemburBeruntun.length > 0 && (
+        <div className="mb-3 p-3 rounded border border-orange-300 bg-orange-50 text-sm text-orange-900">
+          <b>Lembur berlebih:</b> lembur di atas {pengaturan.batasLemburHarian} jam selama{" "}
+          {pengaturan.batasHariBeruntun} hari kerja berturut-turut atau lebih:{" "}
+          {lemburBeruntun
+            .map((p) => `${p.nama} (${cekLembur[p.nama].beruntunMaks} hari)`)
+            .join(", ")}
+          . Periksa kebenaran scan dan kondisi pekerja (K3).
+        </div>
+      )}
+
+      <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600">
         <span className="flex items-center gap-1">
-          <span className="inline-block w-3 h-3 bg-red-100 border" /> Absen
-          bermasalah (scan masuk/pulang tidak ada)
+          <span className="inline-block w-3 h-3 bg-red-100 border" /> Absen bermasalah
         </span>
         <span className="flex items-center gap-1">
-          <span className="inline-block w-3 h-3 bg-amber-100 border" /> Shift
-          malam, isi lembur manual
+          <span className="inline-block w-3 h-3 bg-amber-100 border" /> Shift malam, isi lembur manual
         </span>
         <span className="flex items-center gap-1">
-          <span className="font-bold text-purple-700">ungu</span> = sudah
-          diedit manual
+          <span className="inline-block w-3 h-3 bg-gray-200 border" /> Minggu / libur
+        </span>
+        <span>
+          <span className="font-bold text-orange-600">oranye</span> = lembur &gt;{" "}
+          {pengaturan.batasLemburHarian} jam
+        </span>
+        <span>
+          <span className="font-bold text-purple-700">ungu</span> = diedit manual
         </span>
         <span>Arahkan kursor ke sel untuk melihat jam masuk/pulang.</span>
       </div>
@@ -326,9 +332,17 @@ export default function DataGrid({
                 <th
                   colSpan={2}
                   key={tgl}
-                  className="px-2 py-1 border border-gray-300 text-center text-xs font-bold text-gray-700 whitespace-nowrap"
+                  title={`${namaHari(tgl)}${jenisPerTanggal[tgl] === "libur" ? " (libur)" : ""}`}
+                  className={`px-2 py-1 border border-gray-300 text-center text-xs font-bold whitespace-nowrap ${
+                    jenisPerTanggal[tgl] ? "bg-gray-300 text-gray-600" : "text-gray-700"
+                  }`}
                 >
                   {tgl.substring(0, 5)}
+                  {jenisPerTanggal[tgl] && (
+                    <div className="text-[10px] font-medium">
+                      {jenisPerTanggal[tgl] === "libur" ? "Libur" : "Minggu"}
+                    </div>
+                  )}
                 </th>
               ))}
               <th
@@ -370,12 +384,10 @@ export default function DataGrid({
             {rekapData.map((pekerja) => {
               const { db, unit, hakUM } = infoPekerja(pekerja.nama);
               const total = hitungTotal(pekerja, tanggalList, hakUM);
+              const lemburLebih = cekLembur[pekerja.nama].hariMelebihi;
 
               return (
-                <tr
-                  key={pekerja.nama}
-                  className="hover:bg-blue-50 transition-colors"
-                >
+                <tr key={pekerja.nama} className="hover:bg-blue-50 transition-colors">
                   <td
                     className="px-4 py-2 border border-gray-300 text-sm font-semibold text-gray-900 sticky left-0 bg-white whitespace-nowrap"
                     title={db ? `Unit: ${unit}` : "Belum terdaftar di Master"}
@@ -389,30 +401,33 @@ export default function DataGrid({
                   </td>
                   {tanggalList.map((tgl) => {
                     const hari = pekerja.absen[tgl];
-                    const warna = warnaSel(pekerja, tgl);
-                    const teksEdit = hari?.diedit ? "text-purple-700 font-bold" : "";
+                    const jenis = jenisPerTanggal[tgl];
+                    let warna = "";
+                    if (pekerja.tglBermasalah.includes(tgl)) warna = "bg-red-100";
+                    else if (hari?.status === STATUS.SHIFT_MALAM) warna = "bg-amber-100";
+                    else if (jenis) warna = "bg-gray-200";
+                    const diedit = (f) =>
+                      hari?.diedit && hari.asli && (hari[f] || 0) !== hari.asli[f]
+                        ? "!text-purple-700 font-bold"
+                        : "";
+                    const tip = tooltipHari(hari, tgl, jenis);
                     return (
                       <Fragment key={tgl + "val"}>
-                        <td
-                          className={`border border-gray-300 p-0 align-middle ${warna}`}
-                          title={tooltipHari(hari)}
-                        >
+                        <td className={`border border-gray-300 p-0 align-middle ${warna}`} title={tip}>
                           <input
                             type="number"
                             min="0"
                             max="1"
                             step="0.5"
                             aria-label={`Hadir ${pekerja.nama} ${tgl}`}
-                            className={`w-8 h-8 text-center text-sm font-medium border-0 focus:ring-2 focus:ring-blue-500 bg-transparent m-0 p-0 ${teksEdit}`}
+                            className={`w-8 h-8 text-center text-sm font-medium border-0 focus:ring-2 focus:ring-blue-500 bg-transparent m-0 p-0 ${diedit("H")}`}
                             value={hari?.H || 0}
-                            onChange={(e) =>
-                              handleInputChange(pekerja.nama, tgl, "H", e.target.value)
-                            }
+                            onChange={(e) => handleInputChange(pekerja.nama, tgl, "H", e.target.value)}
                           />
                         </td>
                         <td
                           className={`border border-gray-300 p-0 align-middle ${warna || "bg-blue-50/30"}`}
-                          title={tooltipHari(hari)}
+                          title={tip}
                         >
                           <input
                             type="number"
@@ -420,11 +435,11 @@ export default function DataGrid({
                             max="24"
                             step="0.5"
                             aria-label={`Lembur ${pekerja.nama} ${tgl}`}
-                            className={`w-8 h-8 text-center text-sm font-medium text-blue-700 border-0 focus:ring-2 focus:ring-blue-500 bg-transparent m-0 p-0 ${teksEdit}`}
+                            className={`w-8 h-8 text-center text-sm font-medium border-0 focus:ring-2 focus:ring-blue-500 bg-transparent m-0 p-0 ${
+                              lemburLebih.includes(tgl) ? "text-orange-600 font-bold" : "text-blue-700"
+                            } ${diedit("L")}`}
                             value={hari?.L || 0}
-                            onChange={(e) =>
-                              handleInputChange(pekerja.nama, tgl, "L", e.target.value)
-                            }
+                            onChange={(e) => handleInputChange(pekerja.nama, tgl, "L", e.target.value)}
                           />
                         </td>
                       </Fragment>
@@ -441,7 +456,7 @@ export default function DataGrid({
                   </td>
                   <td className="px-2 py-1 border border-gray-300 text-center">
                     <button
-                      onClick={() => handleBukaModal(pekerja, unit)}
+                      onClick={() => bukaModalIndividu(pekerja, unit)}
                       className={`text-xs px-2 py-1 rounded font-bold transition-transform transform active:scale-95 ${
                         pekerja.tglBermasalah.length > 0
                           ? "bg-red-500 hover:bg-red-700 text-white shadow"
@@ -458,138 +473,15 @@ export default function DataGrid({
         </table>
       </div>
 
-      {/* --- MODAL PILIH TANGGAL INDIVIDU --- */}
-      {modalBA.isOpen && (
-        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded-lg shadow-2xl w-full max-w-sm border-t-4 border-red-500">
-            <h3 className="text-lg font-bold text-gray-800 mb-1">
-              Pilih Tanggal Berita Acara
-            </h3>
-            <p className="mb-4 text-sm text-gray-600">
-              Pekerja:{" "}
-              <span className="font-bold text-gray-900">{modalBA.nama}</span>
-            </p>
-
-            <div className="max-h-56 overflow-y-auto border border-gray-200 p-3 mb-5 rounded-md bg-gray-50">
-              {tanggalList.map((tgl) => {
-                const status = findRekap(modalBA.nama)?.absen[tgl]?.status;
-                return (
-                  <label
-                    key={tgl}
-                    className="flex items-center space-x-3 mb-2 cursor-pointer p-1 hover:bg-gray-100 rounded"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={modalBA.selectedTgl.includes(tgl)}
-                      onChange={() => toggleTglIndividu(tgl)}
-                      className="w-4 h-4 rounded text-red-600 focus:ring-red-500 border-gray-300"
-                    />
-                    <span className="text-sm font-medium text-gray-700">
-                      {tgl}
-                    </span>
-                    {LABEL_STATUS[status] && (
-                      <span className="text-[11px] text-red-600">
-                        {LABEL_STATUS[status]}
-                      </span>
-                    )}
-                  </label>
-                );
-              })}
-            </div>
-
-            <div className="flex justify-end space-x-3">
-              <button
-                onClick={() =>
-                  setModalBA((prev) => ({ ...prev, isOpen: false }))
-                }
-                className="px-4 py-2 bg-gray-200 text-gray-700 rounded hover:bg-gray-300 text-sm font-bold"
-              >
-                Batal
-              </button>
-              <button
-                onClick={handleCetakBA}
-                className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 text-sm font-bold shadow"
-              >
-                Cetak DOC
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* --- MODAL PILIH TANGGAL MASSAL --- */}
-      {modalMassal.isOpen && (
-        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded-lg shadow-2xl w-full max-w-xl border-t-4 border-red-600 max-h-[90vh] flex flex-col">
-            <h3 className="text-xl font-bold text-gray-800 mb-1">
-              Filter Berita Acara Massal
-            </h3>
-            <p className="mb-4 text-sm text-gray-600">
-              Pilih tanggal yang ingin dicetak untuk masing-masing pekerja
-              sebelum menggabungkannya ke dalam 1 file Word.
-            </p>
-
-            <div className="overflow-y-auto flex-1 border border-gray-200 p-4 mb-4 rounded-md bg-gray-50 space-y-4">
-              {modalMassal.items.map((item) => (
-                <div
-                  key={item.nama}
-                  className="bg-white p-3 rounded border border-gray-200 shadow-sm"
-                >
-                  <div className="flex justify-between items-center mb-2 pb-1 border-b">
-                    <span className="font-bold text-gray-800 text-sm">
-                      {item.nama}
-                    </span>
-                    <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded font-medium">
-                      {item.unitKerja}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {tanggalList.map((tgl) => {
-                      const dipilih = item.selectedTgl.includes(tgl);
-                      return (
-                        <label
-                          key={tgl}
-                          className="flex items-center space-x-2 cursor-pointer text-xs p-1 hover:bg-gray-50 rounded"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={dipilih}
-                            onChange={() =>
-                              handleToggleTanggalMassal(item.nama, tgl)
-                            }
-                            className="w-3.5 h-3.5 rounded text-red-600 focus:ring-red-500 border-gray-300"
-                          />
-                          <span
-                            className={
-                              dipilih ? "font-bold text-gray-900" : "text-gray-500"
-                            }
-                          >
-                            {tgl}
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex justify-end space-x-3 pt-2 border-t">
-              <button
-                onClick={() => setModalMassal({ isOpen: false, items: [] })}
-                className="px-4 py-2 bg-gray-200 text-gray-700 rounded hover:bg-gray-300 text-sm font-bold"
-              >
-                Batal
-              </button>
-              <button
-                onClick={handleCetakMassalConfirm}
-                className="px-5 py-2 bg-red-600 text-white rounded hover:bg-red-700 text-sm font-bold shadow"
-              >
-                Cetak 1 File Massal
-              </button>
-            </div>
-          </div>
-        </div>
+      {modal && (
+        <ModalBeritaAcara
+          judul={modal.judul}
+          items={modal.items}
+          tanggalList={tanggalList}
+          rekapData={rekapData}
+          onClose={() => setModal(null)}
+          onCetak={handleCetak}
+        />
       )}
     </div>
   );

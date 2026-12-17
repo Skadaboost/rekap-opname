@@ -15,6 +15,12 @@ export const DEFAULT_PENGATURAN = {
   // Jam (0-23). Jika jam masuk >= jam ini, pekerja dianggap shift malam:
   // lembur tidak dihitung otomatis dan hari tersebut ditandai "perlu dicek".
   batasShiftMalam: 15,
+  // Daftar tanggal libur nasional/proyek (dd-mm-yyyy, pisahkan dengan koma).
+  // Hari Minggu otomatis ditandai.
+  hariLibur: "",
+  // Peringatan lembur: lebih dari X jam per hari, dan berturut-turut Y hari kerja.
+  batasLemburHarian: 6,
+  batasHariBeruntun: 3,
   ttdPersonaliaNama: "Hadid I",
   ttdPersonaliaJabatan: "Personalia",
   ttdLogistikNama: "Roby Supriyatna",
@@ -23,14 +29,20 @@ export const DEFAULT_PENGATURAN = {
   ttdManajerJabatan: "Manajer Workshop",
 };
 
-const NUMBER_FIELDS = ["nominalUM", "batasScanMasuk", "batasShiftMalam"];
+const NUMBER_FIELDS = [
+  "nominalUM",
+  "batasScanMasuk",
+  "batasShiftMalam",
+  "batasLemburHarian",
+  "batasHariBeruntun",
+];
 
 export const normalizePengaturan = (raw) => {
   const hasil = { ...DEFAULT_PENGATURAN };
   if (!raw || typeof raw !== "object") return hasil;
   for (const key of Object.keys(DEFAULT_PENGATURAN)) {
-    if (raw[key] === undefined || raw[key] === null || raw[key] === "")
-      continue;
+    if (raw[key] === undefined || raw[key] === null) continue;
+    if (raw[key] === "" && key !== "hariLibur") continue;
     if (NUMBER_FIELDS.includes(key)) {
       const n = Number(raw[key]);
       if (Number.isFinite(n) && n >= 0) hasil[key] = n;

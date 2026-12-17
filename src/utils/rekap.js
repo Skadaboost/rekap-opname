@@ -277,7 +277,21 @@ export const buildRekap = (tokens, pengaturan = DEFAULT_PENGATURAN) => {
     return { nama, absen, tglBermasalah: sortTanggal(tglBermasalah) };
   });
 
-  return { tanggalList, rekapData };
+  const tidakPulang = rekapData.reduce(
+    (n, p) =>
+      n +
+      Object.values(p.absen).filter(
+        (a) => a.status === STATUS.TANPA_PULANG || a.status === STATUS.TANPA_SCAN,
+      ).length,
+    0,
+  );
+  const ringkasan = {
+    totalPresensi: events.length,
+    tidakAbsenPulang: tidakPulang,
+    jumlahHari: new Set(events.map((e) => e.tanggal)).size,
+  };
+
+  return { tanggalList, rekapData, ringkasan, header: parseHeader(tokens) };
 };
 
 // Mengubah satu sel H/L. Tidak mengubah daftar tanggal bermasalah.
@@ -295,9 +309,37 @@ export const applyEdit = (pekerja, tanggal, field, value) => {
     if (L > 0 && H === 0) H = 1;
   }
 
+  // Simpan nilai hasil PDF agar editan bisa ditandai (dan dibatalkan).
+  const asli = lama.asli || { H: lama.H || 0, L: lama.L || 0 };
+  const diedit = H !== asli.H || L !== asli.L;
+
   return {
     ...pekerja,
-    absen: { ...pekerja.absen, [tanggal]: { ...lama, H, L, diedit: true } },
+    absen: { ...pekerja.absen, [tanggal]: { ...lama, H, L, asli, diedit } },
+  };
+};
+
+// Peringatan lembur berlebih: hari dengan L > batas, dan rangkaian terpanjang
+// hari kerja berturut-turut yang melebihi batas (hari tidak masuk dilewati).
+export const cekLemburBerlebih = (pekerja, tanggalList, batasHarian, batasBeruntun) => {
+  const hariMelebihi = [];
+  let beruntun = 0;
+  let beruntunMaks = 0;
+  for (const t of tanggalList) {
+    const hari = pekerja.absen[t];
+    if (!hari || !hari.H) continue;
+    if ((hari.L || 0) > batasHarian) {
+      hariMelebihi.push(t);
+      beruntun += 1;
+      beruntunMaks = Math.max(beruntunMaks, beruntun);
+    } else {
+      beruntun = 0;
+    }
+  }
+  return {
+    hariMelebihi,
+    beruntunMaks,
+    peringatanBeruntun: batasBeruntun > 0 && beruntunMaks >= batasBeruntun,
   };
 };
 
@@ -313,6 +355,55 @@ export const hitungTotal = (pekerja, tanggalList, hakUM) => {
     UM += hitungUM(hari.L || 0, hakUM);
   });
   return { H, L, UM };
+};
+
+// ---------------------------------------------------------------------------
+// Ringkasan di header laporan PDF (untuk validasi hasil baca)
+// ---------------------------------------------------------------------------
+
+const nilaiLabel = (tokens, label) => {
+  const lower = label.toLowerCase();
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.toLowerCase() === lower) {
+      const next = tokens[i + 1] || "";
+      if (next.startsWith(":")) return next.slice(1).trim();
+    } else if (t.toLowerCase().startsWith(lower + ":") || t.toLowerCase().startsWith(lower + " :")) {
+      return t.slice(t.indexOf(":") + 1).trim();
+    }
+  }
+  return null;
+};
+
+const angka = (v) => {
+  if (v === null) return null;
+  const n = Number(String(v).replace(/[^\d.]/g, ""));
+  return Number.isFinite(n) && String(v).match(/\d/) ? n : null;
+};
+
+export const parseHeader = (tokens) => ({
+  periode: nilaiLabel(tokens, "Periode"),
+  proyek: nilaiLabel(tokens, "Proyek"),
+  totalPresensi: angka(nilaiLabel(tokens, "Total Presensi")),
+  tidakAbsenPulang: angka(nilaiLabel(tokens, "Tidak Absen Pulang")),
+  jumlahHari: angka(nilaiLabel(tokens, "Jumlah Hari")),
+});
+
+// Bandingkan ringkasan header PDF dengan hasil baca aplikasi.
+export const bandingkanHeader = (header, ringkasan) => {
+  const cek = [
+    ["Total presensi", "totalPresensi"],
+    ["Tidak absen pulang", "tidakAbsenPulang"],
+    ["Jumlah hari", "jumlahHari"],
+  ]
+    .filter(([, key]) => header?.[key] !== null && header?.[key] !== undefined)
+    .map(([label, key]) => ({
+      label,
+      pdf: header[key],
+      aplikasi: ringkasan[key],
+      cocok: header[key] === ringkasan[key],
+    }));
+  return { tersedia: cek.length > 0, semuaCocok: cek.every((c) => c.cocok), cek };
 };
 
 export const getHakUM = (pekerjaDB, nama) =>
