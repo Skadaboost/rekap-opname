@@ -16,6 +16,8 @@ export const hitungGaji = (pekerja, pekerjaDB, tanggalList, pengaturan) => {
     db: db || {},
     terdaftar: Boolean(db),
     unit: getUnitKerja(db, pengaturan.unitDefault),
+    // Ditulis di kolom "Unit Kerja" Excel; kosong = pakai unit.
+    jabatan: String(db?.jabatan || "").trim(),
     ...total,
     upahHarian,
     upahLembur,

@@ -5,6 +5,7 @@ export const PEKERJA_KEY = "dataPekerja";
 export const FORM_PEKERJA_KOSONG = {
   nama: "",
   unitKerja: "WORKSHOP",
+  jabatan: "",
   upahHarian: "",
   upahLembur: "",
   statusUM: false,
@@ -56,6 +57,7 @@ export const sanitizePekerjaList = (raw) => {
       id,
       nama: String(item.nama).trim(),
       unitKerja: String(item.unitKerja || "WORKSHOP").trim(),
+      jabatan: String(item.jabatan || "").trim(),
       upahHarian: Number(item.upahHarian) || 0,
       upahLembur: Number(item.upahLembur) || 0,
       statusUM: item.statusUM === true || item.statusUM === "true",

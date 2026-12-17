@@ -19,6 +19,7 @@ export default function MasterPekerja({ pekerjaList, onChange, onBackup, onResto
       ...formData,
       nama: formData.nama.trim(),
       unitKerja: formData.unitKerja.trim() || "WORKSHOP",
+      jabatan: (formData.jabatan || "").trim(),
       upahHarian: Number(formData.upahHarian) || 0,
       upahLembur: Number(formData.upahLembur) || 0,
     };
@@ -154,7 +155,7 @@ export default function MasterPekerja({ pekerjaList, onChange, onBackup, onResto
           )}
         </div>
 
-        <div>
+        <div className="col-span-2">
           <label className="block text-sm font-medium text-gray-700">
             Nama Pekerja
           </label>
@@ -176,6 +177,20 @@ export default function MasterPekerja({ pekerjaList, onChange, onBackup, onResto
             value={formData.unitKerja}
             onChange={(e) =>
               setFormData({ ...formData, unitKerja: e.target.value })
+            }
+          />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700">
+            Jabatan <span className="text-gray-400 font-normal">(opsional, mis. OB, Checker)</span>
+          </label>
+          <input
+            type="text"
+            className="mt-1 p-2 w-full border rounded focus:ring-2 focus:ring-blue-500 outline-none"
+            placeholder="Kosong = pakai Unit Kerja di Excel"
+            value={formData.jabatan || ""}
+            onChange={(e) =>
+              setFormData({ ...formData, jabatan: e.target.value })
             }
           />
         </div>
@@ -314,6 +329,9 @@ export default function MasterPekerja({ pekerjaList, onChange, onBackup, onResto
                   </span>
                   <br />
                   <span className="font-medium">{pekerja.nama}</span>
+                  {pekerja.jabatan && (
+                    <span className="text-xs text-gray-500"> · {pekerja.jabatan}</span>
+                  )}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
                   Rp {Number(pekerja.upahHarian || 0).toLocaleString("id-ID")}{" "}
