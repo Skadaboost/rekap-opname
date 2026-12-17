@@ -58,8 +58,13 @@ export const bacaTanggal = (tokens, i) => {
 };
 
 const MAKS_TOKEN_PER_BARIS = 12;
+const KOSONG = "-";
 
-// Mengubah daftar token teks menjadi daftar kejadian { tanggal, nama, jam[] }.
+// Mengubah daftar token teks menjadi daftar kejadian.
+// Laporan presensi berkolom: Tanggal | Nama | Jabatan | Shift | Masuk | Pulang |
+// Supervisor | List Pekerjaan. Kolom jam yang kosong ditulis "-".
+// Hanya 2 "slot" jam pertama yang dibaca (Masuk & Pulang), supaya teks jam di
+// kolom List Pekerjaan tidak ikut terbaca.
 export const extractEvents = (tokens) => {
   const events = [];
   for (let i = 0; i < tokens.length; i++) {
@@ -71,14 +76,30 @@ export const extractEvents = (tokens) => {
       continue; // baris tanpa nama yang valid
     }
 
-    const jam = [];
+    const slot = [];
     const mulai = i + tgl.panjang + 1;
-    for (let j = mulai; j < mulai + MAKS_TOKEN_PER_BARIS; j++) {
+    for (let j = mulai; j < mulai + MAKS_TOKEN_PER_BARIS && slot.length < 2; j++) {
       if (j >= tokens.length || bacaTanggal(tokens, j)) break;
       const parsed = parseJam(tokens[j]);
-      if (parsed) jam.push(formatJam(parsed));
+      if (parsed) {
+        slot.push(formatJam(parsed));
+      } else if (
+        tokens[j] === KOSONG &&
+        (parseJam(tokens[j - 1]) || parseJam(tokens[j + 1]))
+      ) {
+        // "-" yang bersebelahan dengan jam = kolom Masuk/Pulang yang kosong
+        slot.push(KOSONG);
+      }
     }
-    events.push({ tanggal: tgl.tanggal, nama: nama.trim(), jam });
+
+    const jam = slot.filter((s) => s !== KOSONG);
+    const event = { tanggal: tgl.tanggal, nama: nama.trim(), jam };
+    if (slot.length === 2) {
+      // Posisi kolom diketahui pasti
+      event.jamMasuk = slot[0] === KOSONG ? "" : slot[0];
+      event.jamPulang = slot[1] === KOSONG ? "" : slot[1];
+    }
+    events.push(event);
   }
   return events;
 };
@@ -150,6 +171,7 @@ export const STATUS = {
   TANPA_PULANG: "tanpaPulang",
   TANPA_MASUK: "tanpaMasuk",
   SHIFT_MALAM: "shiftMalam",
+  TANPA_SCAN: "tanpaScan",
 };
 
 // Keterangan kolom "Absen" di Berita Acara.
@@ -162,6 +184,34 @@ export const keteranganAbsen = (status) => {
 // ---------------------------------------------------------------------------
 // Rekap
 // ---------------------------------------------------------------------------
+
+// Menentukan jam masuk & pulang satu hari dari satu/lebih baris PDF.
+// Baris yang kolomnya pasti (ada 2 slot) diutamakan; selain itu ditebak dari jam.
+export const gabungBaris = (
+  baris,
+  batasScanMasuk = DEFAULT_PENGATURAN.batasScanMasuk,
+) => {
+  let jamMasuk = "";
+  let jamPulang = "";
+  const sisa = [];
+  for (const b of baris) {
+    if (b.jamMasuk !== undefined) {
+      if (b.jamMasuk && !jamMasuk) jamMasuk = b.jamMasuk;
+      if (b.jamPulang) jamPulang = b.jamPulang;
+    } else {
+      sisa.push(...b.jam);
+    }
+  }
+  if (sisa.length > 0) {
+    const tebak = tentukanMasukPulang(
+      [jamMasuk, ...sisa, jamPulang].filter(Boolean),
+      batasScanMasuk,
+    );
+    jamMasuk = tebak.jamMasuk;
+    jamPulang = tebak.jamPulang;
+  }
+  return { jamMasuk, jamPulang };
+};
 
 const lengkapiRentangTanggal = (tanggalSet) => {
   const sorted = sortTanggal(Array.from(tanggalSet));
@@ -185,7 +235,7 @@ export const buildRekap = (tokens, pengaturan = DEFAULT_PENGATURAN) => {
       perPekerja.set(key, { nama: ev.nama, hari: new Map() });
     }
     const hari = perPekerja.get(key).hari;
-    hari.set(ev.tanggal, [...(hari.get(ev.tanggal) || []), ...ev.jam]);
+    hari.set(ev.tanggal, [...(hari.get(ev.tanggal) || []), ev]);
   }
 
   const tanggalList = lengkapiRentangTanggal(new Set(events.map((e) => e.tanggal)));
@@ -197,9 +247,9 @@ export const buildRekap = (tokens, pengaturan = DEFAULT_PENGATURAN) => {
     });
     const tglBermasalah = [];
 
-    for (const [tanggal, jamList] of hari) {
-      const { jamMasuk, jamPulang } = tentukanMasukPulang(
-        jamList,
+    for (const [tanggal, baris] of hari) {
+      const { jamMasuk, jamPulang } = gabungBaris(
+        baris,
         pengaturan.batasScanMasuk,
       );
       const { L, perluCek } = hitungLembur(
@@ -209,11 +259,16 @@ export const buildRekap = (tokens, pengaturan = DEFAULT_PENGATURAN) => {
       );
 
       let status = STATUS.LENGKAP;
-      if (perluCek) status = STATUS.SHIFT_MALAM;
+      if (!jamMasuk && !jamPulang) status = STATUS.TANPA_SCAN;
+      else if (perluCek) status = STATUS.SHIFT_MALAM;
       else if (jamMasuk && !jamPulang) status = STATUS.TANPA_PULANG;
       else if (!jamMasuk && jamPulang) status = STATUS.TANPA_MASUK;
 
-      if (status === STATUS.TANPA_PULANG || status === STATUS.TANPA_MASUK) {
+      if (
+        status === STATUS.TANPA_PULANG ||
+        status === STATUS.TANPA_MASUK ||
+        status === STATUS.TANPA_SCAN
+      ) {
         tglBermasalah.push(tanggal);
       }
       absen[tanggal] = { H: 1, L, jamMasuk, jamPulang, status };

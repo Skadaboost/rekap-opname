@@ -18,7 +18,13 @@ test("extractEvents: format tanggal terpisah dan utuh", () => {
     "02-12-2026", "Budi", "07:00", "Hal 1",
   ];
   assert.deepEqual(extractEvents(tokens), [
-    { tanggal: "01-12-2026", nama: "Andi", jam: ["07:30", "17:10"] },
+    {
+      tanggal: "01-12-2026",
+      nama: "Andi",
+      jam: ["07:30", "17:10"],
+      jamMasuk: "07:30",
+      jamPulang: "17:10",
+    },
     { tanggal: "02-12-2026", nama: "Budi", jam: ["07:00"] },
   ]);
 });
@@ -107,4 +113,33 @@ test("hitungTotal: UM mengikuti hak UM terbaru", () => {
   const p = { absen: { a: { H: 1, L: 7 }, b: { H: 1, L: 4 } } };
   assert.deepEqual(hitungTotal(p, ["a", "b"], true), { H: 2, L: 11, UM: 3 });
   assert.deepEqual(hitungTotal(p, ["a", "b"], false), { H: 2, L: 11, UM: 0 });
+});
+
+test("format laporan asli: kolom '-' dibaca pasti, teks jam di List Pekerjaan diabaikan", () => {
+  const baris = (tgl, nama, masuk, pulang, kerja) => [
+    tgl, "2026", nama, "Pekerja Harian", "Normal", masuk, pulang, "Mandor A", kerja,
+  ];
+  const tokens = [
+    "LAPORAN PRESENSI PEKERJA", "Dicetak: 17-12-2026 08:18", "Nama Mandor", ": -",
+    "Tanggal", "Nama", "Jabatan", "Shift", "Masuk", "Pulang", "Supervisor", "List Pekerjaan",
+    ...baris("01-12-", "Andi", "07:49", "-", "-"),
+    ...baris("02-12-", "Andi", "07:30", "18:10", "Bongkar besi jam 10:00"),
+    ...baris("03-12-", "Andi", "-", "11:30", "-"), // pulang pagi, tanpa scan masuk
+    ...baris("04-12-", "Andi", "-", "-", "-"),
+  ];
+  const ev = extractEvents(tokens);
+  assert.equal(ev.length, 4);
+  assert.deepEqual(
+    ev.map((e) => [e.jamMasuk, e.jamPulang]),
+    [["07:49", ""], ["07:30", "18:10"], ["", "11:30"], [undefined, undefined]],
+  );
+
+  const andi = buildRekap(tokens).rekapData[0];
+  assert.equal(andi.absen["01-12-2026"].status, STATUS.TANPA_PULANG);
+  assert.equal(andi.absen["02-12-2026"].L, 2);
+  assert.equal(andi.absen["02-12-2026"].jamPulang, "18:10");
+  assert.equal(andi.absen["03-12-2026"].status, STATUS.TANPA_MASUK);
+  assert.equal(andi.absen["04-12-2026"].status, STATUS.TANPA_SCAN);
+  assert.equal(keteranganAbsen(STATUS.TANPA_SCAN), "Masuk & Pulang");
+  assert.deepEqual(andi.tglBermasalah, ["01-12-2026", "03-12-2026", "04-12-2026"]);
 });

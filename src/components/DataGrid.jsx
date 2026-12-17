@@ -17,6 +17,7 @@ const LABEL_STATUS = {
   [STATUS.TANPA_PULANG]: "Tidak ada scan pulang",
   [STATUS.TANPA_MASUK]: "Tidak ada scan masuk",
   [STATUS.SHIFT_MALAM]: "Shift malam: lembur diisi manual",
+  [STATUS.TANPA_SCAN]: "Tidak ada scan masuk & pulang",
 };
 
 const tooltipHari = (hari) => {
