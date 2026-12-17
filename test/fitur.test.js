@@ -7,7 +7,7 @@ import { buatEntriRiwayat, trenLembur, upsertRiwayat } from "../src/utils/riwaya
 import { bacaBackup, buatBackup } from "../src/utils/backup.js";
 import { buildSingleHtml } from "../src/utils/exportDoc.js";
 import { buildSlipSemuaHtml } from "../src/utils/exportSlip.js";
-import { buildWorkbook } from "../src/utils/exportExcel.js";
+import { buildWorkbook, SHEET_ABSEN } from "../src/utils/exportExcel.js";
 import { DEFAULT_PENGATURAN } from "../src/utils/pengaturan.js";
 
 const P = DEFAULT_PENGATURAN;
@@ -109,7 +109,7 @@ test("Slip gaji: rincian dan total", () => {
 
 test("Excel: kolom Minggu diberi warna, sel diedit diberi komentar", () => {
   const { wb } = buildWorkbook(tgl, [andi], db, P);
-  const ws = wb.getWorksheet("Absen");
+  const ws = wb.getWorksheet(SHEET_ABSEN);
   // kolom: 4/5 = 05-12, 6/7 = 06-12 (Minggu), 8/9 = 07-12 (diedit)
   assert.equal(ws.getRow(4).getCell(6).fill?.fgColor?.argb, "FFD9D9D9");
   const dataRow = ws.getRow(6);

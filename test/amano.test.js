@@ -9,7 +9,7 @@ import {
   parseJamKartu,
   statusAsal,
 } from "../src/utils/rekap.js";
-import { buildWorkbook } from "../src/utils/exportExcel.js";
+import { buildWorkbook, SHEET_ABSEN } from "../src/utils/exportExcel.js";
 import { DEFAULT_PENGATURAN as P } from "../src/utils/pengaturan.js";
 
 const baris = (tgl, nama, masuk, pulang) => [
@@ -84,7 +84,7 @@ test("Excel: sel dari kartu Amano diberi warna dan komentar", () => {
   const data = rekap();
   data[0] = applyAmano(data[0], "03-12-2026", { pulang: "18:00", catatan: "APK ERROR" }, P);
   const { wb } = buildWorkbook(["03-12-2026", "04-12-2026"], data, [], P);
-  const ws = wb.getWorksheet("Absen");
+  const ws = wb.getWorksheet(SHEET_ABSEN);
   let row;
   ws.eachRow((r) => {
     if (r.getCell(2).value === "Dahlan") row = r;

@@ -25,9 +25,15 @@ export const DEFAULT_PENGATURAN = {
   ttdPersonaliaJabatan: "Personalia",
   ttdLogistikNama: "Roby Supriyatna",
   ttdLogistikJabatan: "Ka Logistik Workshop",
+  // Penandatangan ke-3 di sheet Rekap Excel (kosongkan keduanya untuk menghilangkan).
+  ttdKepalaNama: "Fajar S",
+  ttdKepalaJabatan: "Kepala Workshop",
   ttdManajerNama: "Budi Pranoto",
   ttdManajerJabatan: "Manajer Workshop",
 };
+
+// Boleh dikosongkan oleh pengguna.
+const OPTIONAL_FIELDS = ["hariLibur", "ttdKepalaNama", "ttdKepalaJabatan"];
 
 const NUMBER_FIELDS = [
   "nominalUM",
@@ -42,7 +48,7 @@ export const normalizePengaturan = (raw) => {
   if (!raw || typeof raw !== "object") return hasil;
   for (const key of Object.keys(DEFAULT_PENGATURAN)) {
     if (raw[key] === undefined || raw[key] === null) continue;
-    if (raw[key] === "" && key !== "hariLibur") continue;
+    if (raw[key] === "" && !OPTIONAL_FIELDS.includes(key)) continue;
     if (NUMBER_FIELDS.includes(key)) {
       const n = Number(raw[key]);
       if (Number.isFinite(n) && n >= 0) hasil[key] = n;

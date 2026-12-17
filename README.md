@@ -26,7 +26,11 @@ Semua proses berjalan di browser; tidak ada data yang dikirim ke server.
    - **Berita Acara** (per pekerja atau gabungan), dengan kolom Alasan dan
      pilihan mengisi hari/tanggal pembuatan otomatis.
    - **Slip Gaji** per pekerja (2 slip per halaman A4).
-   - **Excel** (sheet *Absen* dan *Rekap*). Tombol "Preview & Export Excel"
+   - **Excel** dengan format sheet *Absen HK WS* dan *Rekap HK WS* (sama dengan
+     workbook opname harian): tanggal asli di header, satu tabel per unit kerja,
+     kolom Upah/Lembur/Uang Makan/Total/Rekening, serta rumus Excel aktif
+     (Rekap mengambil jumlah hari, lembur, dan UM dari sheet Absen), dengan
+     4 penandatangan (Kepala Workshop bisa dikosongkan di Pengaturan). Tombol "Preview & Export Excel"
      menampilkan **Preview Rekap Upah** dulu: upah per pekerja dikelompokkan
      per unit, lengkap dengan subtotal, total, terbilang, dan daftar hal yang
      perlu diperiksa. File baru dibuat setelah dikonfirmasi dari preview. Setiap export juga disimpan ke
