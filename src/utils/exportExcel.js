@@ -7,6 +7,7 @@ import { DEFAULT_PENGATURAN } from "./pengaturan.js";
 const isi = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
 const FILL_LIBUR = isi("FFD9D9D9");
 const FILL_EDIT = isi("FFE9D5FF");
+const FILL_AMANO = isi("FFCCFBF1");
 
 const BORDER_TIPIS = {
   top: { style: "thin" },
@@ -117,6 +118,11 @@ export const buildWorkbook = (
         if (hari?.diedit && hari.asli && (hari[field] || 0) !== hari.asli[field]) {
           c.fill = FILL_EDIT;
           c.note = `Diedit manual. Nilai dari PDF: ${field} = ${hari.asli[field]}`;
+        } else if (hari?.amano) {
+          c.fill = FILL_AMANO;
+          c.note =
+            `Dari kartu Amano: masuk ${hari.amano.jamMasuk || "-"}, pulang ${hari.amano.jamPulang || "-"}` +
+            (hari.amano.catatan ? ` (${hari.amano.catatan})` : "");
         } else if (kolomLibur[k]) {
           c.fill = FILL_LIBUR;
         }
@@ -125,7 +131,7 @@ export const buildWorkbook = (
   });
 
   wsAbsen.addRow([]);
-  const ket = wsAbsen.addRow(["", "Keterangan: abu-abu = hari Minggu/libur, ungu = diedit manual (lihat komentar sel)"]);
+  const ket = wsAbsen.addRow(["", "Keterangan: abu-abu = hari Minggu/libur, hijau toska = dari kartu Amano, ungu = diedit manual (lihat komentar sel)"]);
   ket.getCell(2).font = { italic: true, size: 9 };
 
   wsAbsen.getColumn(1).width = 5;

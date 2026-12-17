@@ -6,6 +6,7 @@ import {
 import { findPekerja, getUnitKerja } from "../utils/pekerja";
 import {
   STATUS,
+  applyAmano,
   applyEdit,
   bandingkanHeader,
   cekLemburBerlebih,
@@ -14,12 +15,14 @@ import {
 import { jenisHari, namaHari, parseHariLibur } from "../utils/kalender";
 import { labelPeriode } from "../utils/sesi";
 import ModalBeritaAcara from "./ModalBeritaAcara";
+import ModalKartuAmano from "./ModalKartuAmano";
 
 const LABEL_STATUS = {
   [STATUS.TANPA_PULANG]: "Tidak ada scan pulang",
   [STATUS.TANPA_MASUK]: "Tidak ada scan masuk",
   [STATUS.TANPA_SCAN]: "Tidak ada scan masuk & pulang",
   [STATUS.SHIFT_MALAM]: "Shift malam: lembur diisi manual",
+  [STATUS.KARTU_AMANO]: "Dilengkapi dari kartu Amano",
 };
 
 const tooltipHari = (hari, tgl, jenis) => {
@@ -28,6 +31,12 @@ const tooltipHari = (hari, tgl, jenis) => {
   else {
     baris.push(`Masuk: ${hari.jamMasuk || "-"}`, `Pulang: ${hari.jamPulang || "-"}`);
     if (LABEL_STATUS[hari.status]) baris.push(LABEL_STATUS[hari.status]);
+    if (hari.amano) {
+      baris.push(
+        `Kartu Amano: masuk ${hari.amano.jamMasuk || "-"}, pulang ${hari.amano.jamPulang || "-"}` +
+          (hari.amano.catatan ? ` (${hari.amano.catatan})` : ""),
+      );
+    }
   }
   if (hari?.diedit) baris.push(`Diedit manual (PDF: H ${hari.asli?.H}, L ${hari.asli?.L})`);
   return baris.join("\n");
@@ -55,6 +64,7 @@ export default function DataGrid({
   const { tanggalList, rekapData } = sesi;
   const [isExporting, setIsExporting] = useState(false);
   const [modal, setModal] = useState(null); // { judul, items }
+  const [modalAmano, setModalAmano] = useState(false);
 
   const liburSet = parseHariLibur(pengaturan.hariLibur);
   const jenisPerTanggal = Object.fromEntries(
@@ -86,12 +96,44 @@ export default function DataGrid({
     ]),
   );
   const lemburBeruntun = rekapData.filter((p) => cekLembur[p.nama].peringatanBeruntun);
+  const belumAmano = rekapData.reduce(
+    (n, p) =>
+      n +
+      p.tglBermasalah.filter((t) =>
+        [STATUS.TANPA_PULANG, STATUS.TANPA_MASUK, STATUS.TANPA_SCAN].includes(p.absen[t]?.status),
+      ).length,
+    0,
+  );
   const validasi = sesi.ringkasan ? bandingkanHeader(sesi.header, sesi.ringkasan) : null;
 
   const handleInputChange = (nama, tanggal, field, value) => {
     onRekapChange(
       rekapData.map((p) => (p.nama === nama ? applyEdit(p, tanggal, field, value) : p)),
     );
+  };
+
+  // --- Kartu Amano ---
+  const handleSimpanAmano = (isian) => {
+    onRekapChange(
+      rekapData.map((p) => {
+        let hasil = p;
+        Object.entries(isian[p.nama] || {}).forEach(([tgl, v]) => {
+          const lama = p.absen[tgl]?.amano;
+          const kosong = !String(v.masuk).trim() && !String(v.pulang).trim();
+          if (kosong && !lama) return; // tidak ada yang diisi
+          if (
+            lama &&
+            lama.jamMasuk === (v.masuk || "") &&
+            lama.jamPulang === (v.pulang || "") &&
+            lama.catatan === (v.catatan || "").trim()
+          )
+            return; // tidak berubah
+          hasil = applyAmano(hasil, tgl, v, pengaturan);
+        });
+        return hasil;
+      }),
+    );
+    setModalAmano(false);
   };
 
   // --- Berita Acara ---
@@ -143,6 +185,11 @@ export default function DataGrid({
       peringatan.push(
         `${upahKosong.length} pekerja upah harian/lemburnya masih 0:\n- ` +
           upahKosong.slice(0, 10).join("\n- "),
+      );
+    }
+    if (belumAmano > 0) {
+      peringatan.push(
+        `${belumAmano} hari absen bermasalah belum dilengkapi kartu Amano (lembur hari itu dihitung 0).`,
       );
     }
     if (jumlahPerluCek > 0) {
@@ -210,6 +257,12 @@ export default function DataGrid({
             className="px-4 py-2 bg-gray-500 text-white rounded hover:bg-gray-600 text-sm font-medium"
           >
             Selesai / Upload Baru
+          </button>
+          <button
+            onClick={() => setModalAmano(true)}
+            className="px-4 py-2 bg-teal-600 text-white rounded hover:bg-teal-700 text-sm font-bold shadow"
+          >
+            Input Kartu Amano{belumAmano > 0 ? ` (${belumAmano})` : ""}
           </button>
           <button
             onClick={bukaModalMassal}
@@ -301,6 +354,9 @@ export default function DataGrid({
       <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600">
         <span className="flex items-center gap-1">
           <span className="inline-block w-3 h-3 bg-red-100 border" /> Absen bermasalah
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="inline-block w-3 h-3 bg-teal-100 border" /> Dilengkapi kartu Amano
         </span>
         <span className="flex items-center gap-1">
           <span className="inline-block w-3 h-3 bg-amber-100 border" /> Shift malam, isi lembur manual
@@ -403,7 +459,8 @@ export default function DataGrid({
                     const hari = pekerja.absen[tgl];
                     const jenis = jenisPerTanggal[tgl];
                     let warna = "";
-                    if (pekerja.tglBermasalah.includes(tgl)) warna = "bg-red-100";
+                    if (hari?.status === STATUS.KARTU_AMANO) warna = "bg-teal-100";
+                    else if (pekerja.tglBermasalah.includes(tgl)) warna = "bg-red-100";
                     else if (hari?.status === STATUS.SHIFT_MALAM) warna = "bg-amber-100";
                     else if (jenis) warna = "bg-gray-200";
                     const diedit = (f) =>
@@ -472,6 +529,16 @@ export default function DataGrid({
           </tbody>
         </table>
       </div>
+
+      {modalAmano && (
+        <ModalKartuAmano
+          rekapData={rekapData}
+          tanggalList={tanggalList}
+          pengaturan={pengaturan}
+          onClose={() => setModalAmano(false)}
+          onSimpan={handleSimpanAmano}
+        />
+      )}
 
       {modal && (
         <ModalBeritaAcara
