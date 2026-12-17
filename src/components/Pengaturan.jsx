@@ -42,6 +42,8 @@ const FIELDS = [
   { key: "ttdPersonaliaJabatan", label: "TTD Personalia - Jabatan" },
   { key: "ttdLogistikNama", label: "TTD Logistik - Nama" },
   { key: "ttdLogistikJabatan", label: "TTD Logistik - Jabatan" },
+  { key: "ttdKepalaNama", label: "TTD Kepala Workshop - Nama (boleh kosong)", optional: true },
+  { key: "ttdKepalaJabatan", label: "TTD Kepala Workshop - Jabatan (boleh kosong)", optional: true },
   { key: "ttdManajerNama", label: "TTD Manajer - Nama" },
   { key: "ttdManajerJabatan", label: "TTD Manajer - Jabatan" },
 ];
