@@ -1,0 +1,410 @@
+// Logika inti rekap opname: parsing teks PDF, hitung lembur & uang makan.
+// Modul ini murni (tanpa React / DOM) agar bisa diuji dengan `npm test`.
+
+import { DEFAULT_PENGATURAN } from "./pengaturan.js";
+import { findPekerja, normalizeNama } from "./pekerja.js";
+
+// ---------------------------------------------------------------------------
+// Tanggal & jam
+// ---------------------------------------------------------------------------
+
+export const parseDate = (str) => {
+  const [d, m, y] = str.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+
+export const formatDate = (date) => {
+  const d = String(date.getDate()).padStart(2, "0");
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  return `${d}-${m}-${date.getFullYear()}`;
+};
+
+export const sortTanggal = (list) =>
+  [...list].sort((a, b) => parseDate(a) - parseDate(b));
+
+const JAM_REGEX = /^(\d{1,2})[:.](\d{2})$/;
+
+export const parseJam = (str) => {
+  const m = JAM_REGEX.exec(String(str || "").trim());
+  if (!m) return null;
+  const jam = Number(m[1]);
+  const menit = Number(m[2]);
+  if (jam > 23 || menit > 59) return null;
+  return { jam, menit };
+};
+
+const formatJam = ({ jam, menit }) =>
+  `${String(jam).padStart(2, "0")}:${String(menit).padStart(2, "0")}`;
+
+// ---------------------------------------------------------------------------
+// Parsing token teks PDF
+// ---------------------------------------------------------------------------
+
+const TGL_PENUH = /^(\d{2})[-/](\d{2})[-/](\d{4})$/; // "01-12-2026"
+const TGL_AWAL = /^(\d{2})[-/](\d{2})[-/]$/; // "01-12-" + token "2026"
+const TAHUN = /^\d{4}$/;
+
+// Mengembalikan { tanggal, panjang } jika token di posisi i adalah awal tanggal.
+export const bacaTanggal = (tokens, i) => {
+  const t = tokens[i];
+  if (!t) return null;
+  let m = TGL_PENUH.exec(t);
+  if (m) return { tanggal: `${m[1]}-${m[2]}-${m[3]}`, panjang: 1 };
+  m = TGL_AWAL.exec(t);
+  if (m && TAHUN.test(tokens[i + 1] || "")) {
+    return { tanggal: `${m[1]}-${m[2]}-${tokens[i + 1]}`, panjang: 2 };
+  }
+  return null;
+};
+
+const MAKS_TOKEN_PER_BARIS = 12;
+const KOSONG = "-";
+
+// Mengubah daftar token teks menjadi daftar kejadian.
+// Laporan presensi berkolom: Tanggal | Nama | Jabatan | Shift | Masuk | Pulang |
+// Supervisor | List Pekerjaan. Kolom jam yang kosong ditulis "-".
+// Hanya 2 "slot" jam pertama yang dibaca (Masuk & Pulang), supaya teks jam di
+// kolom List Pekerjaan tidak ikut terbaca.
+export const extractEvents = (tokens) => {
+  const events = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const tgl = bacaTanggal(tokens, i);
+    if (!tgl) continue;
+
+    const nama = tokens[i + tgl.panjang];
+    if (!nama || parseJam(nama) || bacaTanggal(tokens, i + tgl.panjang)) {
+      continue; // baris tanpa nama yang valid
+    }
+
+    const slot = [];
+    const mulai = i + tgl.panjang + 1;
+    for (let j = mulai; j < mulai + MAKS_TOKEN_PER_BARIS && slot.length < 2; j++) {
+      if (j >= tokens.length || bacaTanggal(tokens, j)) break;
+      const parsed = parseJam(tokens[j]);
+      if (parsed) {
+        slot.push(formatJam(parsed));
+      } else if (
+        tokens[j] === KOSONG &&
+        (parseJam(tokens[j - 1]) || parseJam(tokens[j + 1]))
+      ) {
+        // "-" yang bersebelahan dengan jam = kolom Masuk/Pulang yang kosong
+        slot.push(KOSONG);
+      }
+    }
+
+    const jam = slot.filter((s) => s !== KOSONG);
+    const event = { tanggal: tgl.tanggal, nama: nama.trim(), jam };
+    if (slot.length === 2) {
+      // Posisi kolom diketahui pasti
+      event.jamMasuk = slot[0] === KOSONG ? "" : slot[0];
+      event.jamPulang = slot[1] === KOSONG ? "" : slot[1];
+    }
+    events.push(event);
+  }
+  return events;
+};
+
+// ---------------------------------------------------------------------------
+// Aturan bisnis
+// ---------------------------------------------------------------------------
+
+// Menentukan jam masuk & pulang dari semua scan di satu hari.
+export const tentukanMasukPulang = (
+  jamList,
+  batasScanMasuk = DEFAULT_PENGATURAN.batasScanMasuk,
+) => {
+  const unik = jamList.filter((j, idx) => jamList.indexOf(j) === idx);
+  if (unik.length === 0) return { jamMasuk: "", jamPulang: "" };
+  if (unik.length === 1) {
+    const { jam } = parseJam(unik[0]);
+    return jam < batasScanMasuk
+      ? { jamMasuk: unik[0], jamPulang: "" }
+      : { jamMasuk: "", jamPulang: unik[0] };
+  }
+  return { jamMasuk: unik[0], jamPulang: unik[unik.length - 1] };
+};
+
+// Tabel lembur berdasarkan jam pulang (shift pagi/siang).
+// Menit :55-:59 dibulatkan ke jam berikutnya.
+export const hitungLembur = (
+  jamMasuk,
+  jamPulang,
+  batasShiftMalam = DEFAULT_PENGATURAN.batasShiftMalam,
+) => {
+  const pulang = parseJam(jamPulang);
+  if (!pulang) return { L: 0, perluCek: false };
+
+  const masuk = parseJam(jamMasuk);
+  if (masuk && masuk.jam >= batasShiftMalam) {
+    // Aturan lembur shift malam belum ditentukan: isi manual.
+    return { L: 0, perluCek: true };
+  }
+
+  let jP = pulang.jam;
+  if (pulang.menit >= 55) jP = (jP + 1) % 24;
+
+  const lewatTengahMalam = masuk !== null && jP < masuk.jam;
+
+  let L = 0;
+  if (!lewatTengahMalam) {
+    if (jP === 17) L = 1;
+    else if (jP === 18 || jP === 19) L = 2;
+    else if (jP >= 20 && jP <= 23) L = jP - 17;
+  } else {
+    if (jP <= 1) L = 7;
+    else if (jP <= 5) L = jP + 6;
+    else L = 12;
+  }
+  return { L, perluCek: false };
+};
+
+export const hitungUM = (L, hakUM) => {
+  if (!hakUM) return 0;
+  if (L >= 12) return 3;
+  if (L >= 7) return 2;
+  if (L >= 4) return 1;
+  return 0;
+};
+
+export const STATUS = {
+  LENGKAP: "lengkap",
+  TANPA_PULANG: "tanpaPulang",
+  TANPA_MASUK: "tanpaMasuk",
+  SHIFT_MALAM: "shiftMalam",
+  TANPA_SCAN: "tanpaScan",
+};
+
+// Keterangan kolom "Absen" di Berita Acara.
+export const keteranganAbsen = (status) => {
+  if (status === STATUS.TANPA_PULANG) return "Pulang";
+  if (status === STATUS.TANPA_MASUK) return "Masuk";
+  return "Masuk & Pulang";
+};
+
+// ---------------------------------------------------------------------------
+// Rekap
+// ---------------------------------------------------------------------------
+
+// Menentukan jam masuk & pulang satu hari dari satu/lebih baris PDF.
+// Baris yang kolomnya pasti (ada 2 slot) diutamakan; selain itu ditebak dari jam.
+export const gabungBaris = (
+  baris,
+  batasScanMasuk = DEFAULT_PENGATURAN.batasScanMasuk,
+) => {
+  let jamMasuk = "";
+  let jamPulang = "";
+  const sisa = [];
+  for (const b of baris) {
+    if (b.jamMasuk !== undefined) {
+      if (b.jamMasuk && !jamMasuk) jamMasuk = b.jamMasuk;
+      if (b.jamPulang) jamPulang = b.jamPulang;
+    } else {
+      sisa.push(...b.jam);
+    }
+  }
+  if (sisa.length > 0) {
+    const tebak = tentukanMasukPulang(
+      [jamMasuk, ...sisa, jamPulang].filter(Boolean),
+      batasScanMasuk,
+    );
+    jamMasuk = tebak.jamMasuk;
+    jamPulang = tebak.jamPulang;
+  }
+  return { jamMasuk, jamPulang };
+};
+
+const lengkapiRentangTanggal = (tanggalSet) => {
+  const sorted = sortTanggal(Array.from(tanggalSet));
+  if (sorted.length < 2) return sorted;
+  const hasil = [];
+  const akhir = parseDate(sorted[sorted.length - 1]);
+  for (let d = parseDate(sorted[0]); d <= akhir; d.setDate(d.getDate() + 1)) {
+    hasil.push(formatDate(d));
+  }
+  return hasil;
+};
+
+export const buildRekap = (tokens, pengaturan = DEFAULT_PENGATURAN) => {
+  const events = extractEvents(tokens);
+
+  // Gabungkan baris dengan nama & tanggal yang sama (mis. terpotong antar halaman).
+  const perPekerja = new Map();
+  for (const ev of events) {
+    const key = normalizeNama(ev.nama);
+    if (!perPekerja.has(key)) {
+      perPekerja.set(key, { nama: ev.nama, hari: new Map() });
+    }
+    const hari = perPekerja.get(key).hari;
+    hari.set(ev.tanggal, [...(hari.get(ev.tanggal) || []), ev]);
+  }
+
+  const tanggalList = lengkapiRentangTanggal(new Set(events.map((e) => e.tanggal)));
+
+  const rekapData = Array.from(perPekerja.values()).map(({ nama, hari }) => {
+    const absen = {};
+    tanggalList.forEach((t) => {
+      absen[t] = { H: 0, L: 0, jamMasuk: "", jamPulang: "", status: "" };
+    });
+    const tglBermasalah = [];
+
+    for (const [tanggal, baris] of hari) {
+      const { jamMasuk, jamPulang } = gabungBaris(
+        baris,
+        pengaturan.batasScanMasuk,
+      );
+      const { L, perluCek } = hitungLembur(
+        jamMasuk,
+        jamPulang,
+        pengaturan.batasShiftMalam,
+      );
+
+      let status = STATUS.LENGKAP;
+      if (!jamMasuk && !jamPulang) status = STATUS.TANPA_SCAN;
+      else if (perluCek) status = STATUS.SHIFT_MALAM;
+      else if (jamMasuk && !jamPulang) status = STATUS.TANPA_PULANG;
+      else if (!jamMasuk && jamPulang) status = STATUS.TANPA_MASUK;
+
+      if (
+        status === STATUS.TANPA_PULANG ||
+        status === STATUS.TANPA_MASUK ||
+        status === STATUS.TANPA_SCAN
+      ) {
+        tglBermasalah.push(tanggal);
+      }
+      absen[tanggal] = { H: 1, L, jamMasuk, jamPulang, status };
+    }
+
+    return { nama, absen, tglBermasalah: sortTanggal(tglBermasalah) };
+  });
+
+  const tidakPulang = rekapData.reduce(
+    (n, p) =>
+      n +
+      Object.values(p.absen).filter(
+        (a) => a.status === STATUS.TANPA_PULANG || a.status === STATUS.TANPA_SCAN,
+      ).length,
+    0,
+  );
+  const ringkasan = {
+    totalPresensi: events.length,
+    tidakAbsenPulang: tidakPulang,
+    jumlahHari: new Set(events.map((e) => e.tanggal)).size,
+  };
+
+  return { tanggalList, rekapData, ringkasan, header: parseHeader(tokens) };
+};
+
+// Mengubah satu sel H/L. Tidak mengubah daftar tanggal bermasalah.
+export const applyEdit = (pekerja, tanggal, field, value) => {
+  const lama = pekerja.absen[tanggal] || { H: 0, L: 0 };
+  let num = Number(value);
+  if (!Number.isFinite(num) || num < 0) num = 0;
+
+  let { H, L } = lama;
+  if (field === "H") {
+    H = Math.min(num, 1);
+    if (H === 0) L = 0; // tidak hadir = tidak ada lembur & UM
+  } else if (field === "L") {
+    L = Math.min(num, 24);
+    if (L > 0 && H === 0) H = 1;
+  }
+
+  // Simpan nilai hasil PDF agar editan bisa ditandai (dan dibatalkan).
+  const asli = lama.asli || { H: lama.H || 0, L: lama.L || 0 };
+  const diedit = H !== asli.H || L !== asli.L;
+
+  return {
+    ...pekerja,
+    absen: { ...pekerja.absen, [tanggal]: { ...lama, H, L, asli, diedit } },
+  };
+};
+
+// Peringatan lembur berlebih: hari dengan L > batas, dan rangkaian terpanjang
+// hari kerja berturut-turut yang melebihi batas (hari tidak masuk dilewati).
+export const cekLemburBerlebih = (pekerja, tanggalList, batasHarian, batasBeruntun) => {
+  const hariMelebihi = [];
+  let beruntun = 0;
+  let beruntunMaks = 0;
+  for (const t of tanggalList) {
+    const hari = pekerja.absen[t];
+    if (!hari || !hari.H) continue;
+    if ((hari.L || 0) > batasHarian) {
+      hariMelebihi.push(t);
+      beruntun += 1;
+      beruntunMaks = Math.max(beruntunMaks, beruntun);
+    } else {
+      beruntun = 0;
+    }
+  }
+  return {
+    hariMelebihi,
+    beruntunMaks,
+    peringatanBeruntun: batasBeruntun > 0 && beruntunMaks >= batasBeruntun,
+  };
+};
+
+export const hitungTotal = (pekerja, tanggalList, hakUM) => {
+  let H = 0;
+  let L = 0;
+  let UM = 0;
+  tanggalList.forEach((t) => {
+    const hari = pekerja.absen[t];
+    if (!hari) return;
+    H += hari.H || 0;
+    L += hari.L || 0;
+    UM += hitungUM(hari.L || 0, hakUM);
+  });
+  return { H, L, UM };
+};
+
+// ---------------------------------------------------------------------------
+// Ringkasan di header laporan PDF (untuk validasi hasil baca)
+// ---------------------------------------------------------------------------
+
+const nilaiLabel = (tokens, label) => {
+  const lower = label.toLowerCase();
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.toLowerCase() === lower) {
+      const next = tokens[i + 1] || "";
+      if (next.startsWith(":")) return next.slice(1).trim();
+    } else if (t.toLowerCase().startsWith(lower + ":") || t.toLowerCase().startsWith(lower + " :")) {
+      return t.slice(t.indexOf(":") + 1).trim();
+    }
+  }
+  return null;
+};
+
+const angka = (v) => {
+  if (v === null) return null;
+  const n = Number(String(v).replace(/[^\d.]/g, ""));
+  return Number.isFinite(n) && String(v).match(/\d/) ? n : null;
+};
+
+export const parseHeader = (tokens) => ({
+  periode: nilaiLabel(tokens, "Periode"),
+  proyek: nilaiLabel(tokens, "Proyek"),
+  totalPresensi: angka(nilaiLabel(tokens, "Total Presensi")),
+  tidakAbsenPulang: angka(nilaiLabel(tokens, "Tidak Absen Pulang")),
+  jumlahHari: angka(nilaiLabel(tokens, "Jumlah Hari")),
+});
+
+// Bandingkan ringkasan header PDF dengan hasil baca aplikasi.
+export const bandingkanHeader = (header, ringkasan) => {
+  const cek = [
+    ["Total presensi", "totalPresensi"],
+    ["Tidak absen pulang", "tidakAbsenPulang"],
+    ["Jumlah hari", "jumlahHari"],
+  ]
+    .filter(([, key]) => header?.[key] !== null && header?.[key] !== undefined)
+    .map(([label, key]) => ({
+      label,
+      pdf: header[key],
+      aplikasi: ringkasan[key],
+      cocok: header[key] === ringkasan[key],
+    }));
+  return { tersedia: cek.length > 0, semuaCocok: cek.every((c) => c.cocok), cek };
+};
+
+export const getHakUM = (pekerjaDB, nama) =>
+  Boolean(findPekerja(pekerjaDB, nama)?.statusUM);

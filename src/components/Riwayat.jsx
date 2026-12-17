@@ -1,0 +1,181 @@
+import { useState } from "react";
+import { trenLembur } from "../utils/riwayat";
+import { formatRupiah } from "../utils/gaji";
+
+const ringkas = (p) => p.tanggalAwal.substring(0, 5) + "–" + p.tanggalAkhir.substring(0, 5);
+
+export default function Riwayat({ riwayat, onHapus }) {
+  const [dipilih, setDipilih] = useState(null);
+  const [tampil, setTampil] = useState("periode"); // periode | tren
+
+  if (riwayat.length === 0) {
+    return (
+      <div className="p-6 max-w-6xl mx-auto">
+        <h2 className="text-2xl font-bold text-gray-800">Riwayat Rekap</h2>
+        <p className="text-sm text-gray-600 mt-1">
+          Belum ada riwayat. Setiap kali Export ke Excel, ringkasan periode tersebut disimpan di
+          sini.
+        </p>
+      </div>
+    );
+  }
+
+  const detail = riwayat.find((r) => r.id === dipilih);
+  const tren = trenLembur(riwayat, 6);
+  // Skala batang sama untuk seluruh tabel agar antar pekerja bisa dibandingkan.
+  const maks = Math.max(
+    1,
+    ...tren.baris.flatMap((b) => Object.values(b.nilai).map((v) => v.L || 0)),
+  );
+
+  return (
+    <div className="p-6 max-w-6xl mx-auto">
+      <div className="flex flex-col md:flex-row justify-between md:items-center gap-3 mb-4">
+        <div>
+          <h2 className="text-2xl font-bold text-gray-800">Riwayat Rekap</h2>
+          <p className="text-sm text-gray-600">
+            Disimpan otomatis setiap Export ke Excel ({riwayat.length} periode).
+          </p>
+        </div>
+        <div className="flex rounded overflow-hidden border border-slate-300 text-sm font-bold">
+          {[
+            ["periode", "Per Periode"],
+            ["tren", "Tren Lembur"],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => setTampil(key)}
+              className={`px-4 py-2 ${tampil === key ? "bg-slate-700 text-white" : "bg-white text-slate-700 hover:bg-slate-100"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tampil === "periode" ? (
+        <div className="bg-white rounded-lg shadow-md overflow-x-auto">
+          <table className="min-w-full divide-y divide-gray-200 text-sm">
+            <thead className="bg-gray-50 text-xs uppercase text-gray-500">
+              <tr>
+                <th className="px-4 py-3 text-left">Periode</th>
+                <th className="px-4 py-3 text-right">Pekerja</th>
+                <th className="px-4 py-3 text-right">Total Hari</th>
+                <th className="px-4 py-3 text-right">Total Lembur</th>
+                <th className="px-4 py-3 text-right">Total Gaji</th>
+                <th className="px-4 py-3 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200">
+              {riwayat.map((r) => {
+                const sum = (k) => r.pekerja.reduce((n, p) => n + (p[k] || 0), 0);
+                return (
+                  <tr key={r.id} className={dipilih === r.id ? "bg-blue-50" : "hover:bg-gray-50"}>
+                    <td className="px-4 py-2 font-medium">{r.periode}</td>
+                    <td className="px-4 py-2 text-right">{r.pekerja.length}</td>
+                    <td className="px-4 py-2 text-right">{sum("H")}</td>
+                    <td className="px-4 py-2 text-right">{sum("L")} jam</td>
+                    <td className="px-4 py-2 text-right font-semibold">{formatRupiah(r.total)}</td>
+                    <td className="px-4 py-2 text-center space-x-3 whitespace-nowrap">
+                      <button
+                        onClick={() => setDipilih(dipilih === r.id ? null : r.id)}
+                        className="text-indigo-600 hover:text-indigo-900 font-semibold"
+                      >
+                        {dipilih === r.id ? "Tutup" : "Detail"}
+                      </button>
+                      <button
+                        onClick={() =>
+                          window.confirm(`Hapus riwayat periode ${r.periode}?`) && onHapus(r.id)
+                        }
+                        className="text-red-600 hover:text-red-900 font-semibold"
+                      >
+                        Hapus
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+
+          {detail && (
+            <div className="border-t p-4 bg-gray-50">
+              <h3 className="font-bold text-gray-800 mb-2">Detail {detail.periode}</h3>
+              <table className="min-w-full text-sm bg-white border">
+                <thead className="bg-gray-100 text-xs text-gray-600">
+                  <tr>
+                    <th className="px-3 py-2 text-left">Nama</th>
+                    <th className="px-3 py-2 text-left">Unit</th>
+                    <th className="px-3 py-2 text-right">Hari</th>
+                    <th className="px-3 py-2 text-right">Lembur</th>
+                    <th className="px-3 py-2 text-right">UM</th>
+                    <th className="px-3 py-2 text-right">Jumlah</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {detail.pekerja.map((p) => (
+                    <tr key={p.nama}>
+                      <td className="px-3 py-1.5">{p.nama}</td>
+                      <td className="px-3 py-1.5">{p.unit}</td>
+                      <td className="px-3 py-1.5 text-right">{p.H}</td>
+                      <td className="px-3 py-1.5 text-right">{p.L}</td>
+                      <td className="px-3 py-1.5 text-right">{p.UM}</td>
+                      <td className="px-3 py-1.5 text-right">{formatRupiah(p.jumlah)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="bg-white rounded-lg shadow-md overflow-x-auto">
+          <p className="px-4 pt-3 text-xs text-gray-500">
+            Jam lembur per pekerja, {tren.periode.length} periode terakhir (kiri = terlama).
+          </p>
+          <table className="min-w-full divide-y divide-gray-200 text-sm mt-2">
+            <thead className="bg-gray-50 text-xs text-gray-500">
+              <tr>
+                <th className="px-4 py-2 text-left">Nama</th>
+                {tren.periode.map((p) => (
+                  <th key={p.id} className="px-3 py-2 text-right whitespace-nowrap" title={p.periode}>
+                    {ringkas(p)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200">
+              {tren.baris.map((b) => {
+                return (
+                  <tr key={b.nama}>
+                    <td className="px-4 py-1.5 whitespace-nowrap">
+                      {b.nama} <span className="text-xs text-gray-400">{b.unit}</span>
+                    </td>
+                    {tren.periode.map((p) => {
+                      const v = b.nilai[p.id];
+                      return (
+                        <td key={p.id} className="px-3 py-1.5 text-right">
+                          {v ? (
+                            <div className="flex items-center justify-end gap-2">
+                              <div
+                                className="h-2 rounded bg-blue-500"
+                                style={{ width: `${Math.round(((v.L || 0) / maks) * 48)}px` }}
+                              />
+                              <span className="w-8 tabular-nums">{v.L}</span>
+                            </div>
+                          ) : (
+                            <span className="text-gray-300">–</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

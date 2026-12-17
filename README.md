@@ -1,16 +1,74 @@
-# React + Vite
+# Sistem Rekap Opname
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Aplikasi web (React + Vite) untuk mengubah **PDF laporan presensi** menjadi
+**rekap opname harian (Excel)** dan **Berita Acara absensi bermasalah (Word)**.
+Semua proses berjalan di browser; tidak ada data yang dikirim ke server.
 
-Currently, two official plugins are available:
+## Alur pemakaian
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. **Upload PDF presensi**. Aplikasi langsung mencocokkan hasil bacaannya dengan
+   ringkasan di header PDF (Total Presensi, Tidak Absen Pulang, Jumlah Hari).
+   Kalau tidak cocok, muncul peringatan merah.
+2. **Master Pekerja**. Nama dari PDF yang belum terdaftar bisa ditambahkan
+   sekali klik ("Tambahkan ke Master"), lalu lengkapi upah, hak UM, dan rekening.
+3. **Edit tabel**. Rekap tersimpan otomatis, jadi aman walaupun halaman
+   di-refresh. Sel yang diedit berwarna ungu (nilai asli dari PDF terlihat di
+   tooltip dan di komentar sel Excel). Hari Minggu/libur berwarna abu-abu, dan
+   lembur di atas batas berwarna oranye.
+4. **Cetak**:
+   - **Berita Acara** (per pekerja atau gabungan), dengan kolom Alasan dan
+     pilihan mengisi hari/tanggal pembuatan otomatis.
+   - **Slip Gaji** per pekerja (2 slip per halaman A4).
+   - **Excel** (sheet *Absen* dan *Rekap*). Setiap export juga disimpan ke
+     **Riwayat Rekap** (ringkasan per periode dan tren lembur).
+5. **Backup**. "Export Data (Backup)" menyimpan master pekerja, pengaturan, dan
+   riwayat dalam satu file. File backup lama (hanya master) tetap bisa di-restore.
 
-## React Compiler
+Semua data tersimpan di browser (`localStorage`), jadi **rutin lakukan backup**.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Aturan perhitungan
 
-## Expanding the ESLint configuration
+| Jam pulang (shift pagi) | Lembur |
+| --- | --- |
+| 17.xx | 1 jam |
+| 18.xx – 19.xx | 2 jam |
+| 20.xx – 23.xx | 3 – 6 jam |
+| 00.xx – 01.xx (lewat tengah malam) | 7 jam |
+| 02.xx – 05.xx | 8 – 11 jam |
+| ≥ 06.xx | 12 jam |
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- Menit :55–:59 dibulatkan ke jam berikutnya.
+- Uang makan (khusus pekerja yang berhak): lembur ≥ 4 jam = 1, ≥ 7 jam = 2,
+  ≥ 12 jam = 3 porsi.
+- Scan tunggal sebelum *batas scan masuk* (default 12.00) dianggap jam masuk,
+  sesudahnya dianggap jam pulang. Hari tanpa scan masuk/pulang ditandai
+  **merah** dan otomatis masuk Berita Acara.
+- Jam masuk ≥ *batas shift malam* (default 15.00) ditandai **kuning**: lembur
+  shift malam diisi manual.
+- Mengisi H = 0 otomatis mengosongkan lembur & uang makan hari itu.
+- Peringatan lembur berlebih: lembur > *batas harian* (default 6 jam) selama
+  *N hari kerja berturut-turut* (default 3). Hari tidak masuk tidak memutus
+  hitungan.
+- Hari Minggu dan tanggal libur (diisi di Pengaturan) hanya **ditandai**; tarif
+  upah tidak berubah.
+
+## Pengembangan
+
+```bash
+npm ci          # pasang dependensi sesuai package-lock.json
+npm run dev     # server pengembangan
+npm test        # unit test logika rekap (node:test)
+npm run lint
+npm run build
+npm run deploy  # publish ke GitHub Pages
+```
+
+Struktur utama:
+
+- `src/utils/rekap.js`: parsing teks PDF, aturan lembur & uang makan
+- `src/utils/pekerja.js`: master pekerja, pencocokan nama, validasi restore
+- `src/utils/pengaturan.js`: pengaturan aplikasi
+- `src/utils/gaji.js`: perhitungan gaji (dipakai Excel, slip, riwayat)
+- `src/utils/kalender.js`, `sesi.js`, `riwayat.js`, `backup.js`
+- `src/utils/exportExcel.js`, `exportDoc.js`, `exportSlip.js`: file Excel & Word
+- `test/`: unit test

@@ -1,13 +1,47 @@
-// Helper untuk format HTML Berita Acara 1 Pekerja
-const buildSingleHtml = (nama, unitKerja, tanggalList) => {
-  const tableRows = tanggalList
+import { DEFAULT_PENGATURAN } from "./pengaturan.js";
+
+// Mencegah karakter seperti & < > " merusak dokumen Word.
+export const escapeHtml = (teks) =>
+  String(teks ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+const titleCase = (teks) =>
+  String(teks || "")
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+
+// Helper untuk format HTML Berita Acara 1 Pekerja.
+// tanggalItems: [{ tanggal: "dd-mm-yyyy", absen: "Masuk" | "Pulang" | "Masuk & Pulang", alasan?: string }]
+// opsi.tanggalBA: Date untuk mengisi "Pada hari ini ... Tanggal ..." (null = titik-titik)
+export const buildSingleHtml = (
+  namaAsli,
+  unitAsli,
+  tanggalItems,
+  pengaturan = DEFAULT_PENGATURAN,
+  opsi = {},
+) => {
+  const tglBA = opsi.tanggalBA instanceof Date ? opsi.tanggalBA : null;
+  const hariBA = tglBA
+    ? `<b>${escapeHtml(tglBA.toLocaleDateString("id-ID", { weekday: "long" }))}</b>`
+    : "..........................";
+  const tanggalBA = tglBA
+    ? `<b>${escapeHtml(tglBA.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }))}</b>`
+    : "..................................";
+  const nama = escapeHtml(namaAsli);
+  const unitKerja = escapeHtml(unitAsli);
+  const proyek = escapeHtml(titleCase(pengaturan.namaProyek));
+  const tableRows = tanggalItems
     .map(
-      (tgl, index) => `
+      (item, index) => `
     <tr>
       <td style="padding: 3px 5px; text-align: center; border: 1px solid black;">${index + 1}</td>
-      <td style="padding: 3px 5px; text-align: center; border: 1px solid black;">${tgl}</td>
-      <td style="padding: 3px 5px; text-align: center; border: 1px solid black;">Masuk & Pulang</td>
-      <td style="padding: 3px 5px; border: 1px solid black;"></td>
+      <td style="padding: 3px 5px; text-align: center; border: 1px solid black;">${escapeHtml(item.tanggal)}</td>
+      <td style="padding: 3px 5px; text-align: center; border: 1px solid black;">${escapeHtml(item.absen)}</td>
+      <td style="padding: 3px 5px; border: 1px solid black;">${escapeHtml(item.alasan || "")}</td>
     </tr>
   `,
     )
@@ -20,7 +54,7 @@ const buildSingleHtml = (nama, unitKerja, tanggalList) => {
       </h3>
       
       <p style="text-align: justify; line-height: 1.2; margin-bottom: 8px;">
-        Pada hari ini, .......................... Tanggal .................................., bertempat di Workshop Sukamaju, saya yang bertanda tangan di bawah ini :
+        Pada hari ini, ${hariBA} Tanggal ${tanggalBA}, bertempat di ${proyek}, saya yang bertanda tangan di bawah ini :
       </p>
       
       <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px; line-height: 1.3;">
@@ -34,7 +68,7 @@ const buildSingleHtml = (nama, unitKerja, tanggalList) => {
         </tr>
         <tr>
           <td style="vertical-align: top;">Proyek</td>
-          <td>: Workshop Sukamaju</td>
+          <td>: ${proyek}</td>
         </tr>
       </table>
       
@@ -73,13 +107,13 @@ const buildSingleHtml = (nama, unitKerja, tanggalList) => {
           </td>
           <td style="width: 33%; vertical-align: top;">
             <b>Mengetahui,</b><br><br><br><br>
-            <u><b>Roby Supriyatna</b></u><br>
-            Ka Logistik Workshop
+            <u><b>${escapeHtml(pengaturan.ttdLogistikNama)}</b></u><br>
+            ${escapeHtml(pengaturan.ttdLogistikJabatan)}
           </td>
           <td style="width: 33%; vertical-align: top;">
             <b> </b><br><br><br><br>
-            <u><b>Budi Pranoto</b></u><br>
-            Manajer Workshop
+            <u><b>${escapeHtml(pengaturan.ttdManajerNama)}</b></u><br>
+            ${escapeHtml(pengaturan.ttdManajerJabatan)}
           </td>
         </tr>
       </table>
@@ -88,15 +122,23 @@ const buildSingleHtml = (nama, unitKerja, tanggalList) => {
 };
 
 // 1. DIBUAT 1 PER 1 (PER PEKERJA)
-export const generateBeritaAcara = (nama, unitKerja, tanggalList) => {
-  const htmlBody = buildSingleHtml(nama, unitKerja, tanggalList);
-  downloadDoc(htmlBody, `Berita_Acara_${nama.replace(/\s+/g, "_")}.doc`);
+export const generateBeritaAcara = (
+  nama,
+  unitKerja,
+  tanggalItems,
+  pengaturan = DEFAULT_PENGATURAN,
+  opsi = {},
+) => {
+  const htmlBody = buildSingleHtml(nama, unitKerja, tanggalItems, pengaturan, opsi);
+  downloadDoc(htmlBody, `Berita_Acara_${namaFileAman(nama)}.doc`);
 };
 
 // 2. DISATUKAN JADI 1 FILE GABUNGAN (SEMUA PEKERJA BERMASALAH)
 export const generateBeritaAcaraMassal = (
   pekerjaBermasalahList,
   periodeText = "",
+  pengaturan = DEFAULT_PENGATURAN,
+  opsi = {},
 ) => {
   if (pekerjaBermasalahList.length === 0) {
     alert("Tidak ada pekerja yang memiliki absensi bermasalah!");
@@ -106,7 +148,13 @@ export const generateBeritaAcaraMassal = (
   // Menggabungkan setiap BA dengan tag pemutus halaman khusus MS Word
   const combinedBody = pekerjaBermasalahList
     .map((p, index) => {
-      const pageHtml = buildSingleHtml(p.nama, p.unitKerja, p.tanggalList);
+      const pageHtml = buildSingleHtml(
+        p.nama,
+        p.unitKerja,
+        p.tanggalItems,
+        pengaturan,
+        opsi,
+      );
       if (index < pekerjaBermasalahList.length - 1) {
         return (
           pageHtml +
@@ -119,17 +167,19 @@ export const generateBeritaAcaraMassal = (
 
   downloadDoc(
     combinedBody,
-    `Berita_Acara_Gabungan_${periodeText.replace(/\s+/g, "_")}.doc`,
+    `Berita_Acara_Gabungan_${namaFileAman(periodeText)}.doc`,
   );
 };
 
+export const namaFileAman = (teks) => String(teks).replace(/[^\w.-]+/g, "_");
+
 // Helper proses download
-const downloadDoc = (htmlBodyContent, fileName) => {
+export const downloadDoc = (htmlBodyContent, fileName, judul = "Berita Acara") => {
   const htmlContent = `
     <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
     <head>
       <meta charset="utf-8">
-      <title>Berita Acara</title>
+      <title>${escapeHtml(judul)}</title>
       <!--[if gte mso 9]>
       <xml>
         <w:WordDocument>
@@ -156,6 +206,7 @@ const downloadDoc = (htmlBodyContent, fileName) => {
         table {
           border-collapse: collapse;
         }
+        .slip { page-break-inside: avoid; }
         .ba-page {
           page-break-inside: avoid;
         }
