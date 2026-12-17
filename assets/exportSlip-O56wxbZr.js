@@ -1,4 +1,4 @@
-import{c as e,l as t,n,r,s as i,t as a,u as o}from"./index-BF_3llSk.js";var s=`padding: 2px 6px; border: 1px solid black;`,c=`${s} text-align: right;`,l=e=>(Number(e)||0).toLocaleString(`id-ID`,{maximumFractionDigits:1}),u=(t,r,i=o)=>{let u=e,d=t.db.bank?`${u(t.db.bank)} - ${u(t.db.rekening)}${t.db.atasNama?` a/n ${u(t.db.atasNama)}`:``}`:`-`;return`
+import{c as e,l as t,n,r,s as i,t as a,u as o}from"./index-Cj2CyzG5.js";var s=`padding: 2px 6px; border: 1px solid black;`,c=`${s} text-align: right;`,l=e=>(Number(e)||0).toLocaleString(`id-ID`,{maximumFractionDigits:1}),u=(t,r,i=o)=>{let u=e,d=t.db.bank?`${u(t.db.bank)} - ${u(t.db.rekening)}${t.db.atasNama?` a/n ${u(t.db.atasNama)}`:``}`:`-`;return`
     <div class="slip" style="border: 1.5px solid black; padding: 8px 12px; margin-bottom: 14px;">
       <table style="width: 100%; border-collapse: collapse;">
         <tr>
