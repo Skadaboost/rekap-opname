@@ -1,5 +1,13 @@
-import { useState } from "react";
-import { dataExcelRiwayat, gajiDariRiwayat, periodeTeksRiwayat, trenLembur } from "../utils/riwayat";
+import { Fragment, useState } from "react";
+import {
+  dataExcelRiwayat,
+  gajiDariRiwayat,
+  periodeTeksRiwayat,
+  rincianHarianRiwayat,
+  trenLembur,
+} from "../utils/riwayat";
+import { LABEL_STATUS, statusAsal } from "../utils/rekap";
+import { namaHari } from "../utils/kalender";
 import { formatRupiah } from "../utils/gaji";
 import { useFeedback } from "../utils/feedback";
 
@@ -53,9 +61,77 @@ const downloadExcel = async ({ info, toast }, entri, pengaturan) => {
   }
 };
 
+// Rincian per tanggal satu pekerja: jam scan, kartu Amano, edit manual, alasan BA.
+function RincianHarian({ entri, nama }) {
+  const rincian = rincianHarianRiwayat(entri, nama);
+  if (!rincian) {
+    return (
+      <p className="text-xs text-gray-500">
+        Riwayat ini disimpan sebelum absen harian ikut tersimpan, jadi rincian per tanggal tidak tersedia.
+      </p>
+    );
+  }
+  return (
+    <div className="overflow-x-auto">
+      {!rincian.lengkap && (
+        <p className="mb-2 text-xs text-amber-700">
+          Riwayat ini disimpan sebelum jam scan & status ikut tersimpan: yang tersedia hanya H/L, edit manual, dan kartu
+          Amano.
+        </p>
+      )}
+      <table className="min-w-full border bg-white text-xs">
+        <thead className="bg-gray-100 text-gray-600">
+          <tr>
+            <th className="px-2 py-1.5 text-left">Tanggal</th>
+            <th className="px-2 py-1.5 text-center">Masuk</th>
+            <th className="px-2 py-1.5 text-center">Pulang</th>
+            <th className="px-2 py-1.5 text-left">Kartu Amano</th>
+            <th className="px-2 py-1.5 text-right">H</th>
+            <th className="px-2 py-1.5 text-right">L</th>
+            <th className="px-2 py-1.5 text-left">Keterangan</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y">
+          {rincian.hari.map((h) => {
+            const kosong = !h.H && !h.L && !h.status && !h.amano && !h.diedit && !h.dibuatBA;
+            const ket = [];
+            const status = h.amano ? statusAsal(h) : h.status;
+            if (LABEL_STATUS[status]) ket.push(LABEL_STATUS[status]);
+            if (h.status && h.status !== status && LABEL_STATUS[h.status]) ket.push(LABEL_STATUS[h.status]);
+            if (h.diedit && h.asli) ket.push(`Diedit manual (semula H ${h.asli.H}, L ${h.asli.L})`);
+            if (h.dibuatBA || h.alasanBA) ket.push(`Berita Acara${h.alasanBA ? `: ${h.alasanBA}` : ""}`);
+            return (
+              <tr key={h.tanggal} className={kosong ? "text-gray-400" : ""}>
+                <td className="whitespace-nowrap px-2 py-1">
+                  {namaHari(h.tanggal).substring(0, 3)}, {h.tanggal}
+                </td>
+                <td className="px-2 py-1 text-center">{h.jamMasuk || (kosong ? "" : "-")}</td>
+                <td className="px-2 py-1 text-center">{h.jamPulang || (kosong ? "" : "-")}</td>
+                <td className="whitespace-nowrap px-2 py-1">
+                  {h.amano
+                    ? [h.amano.jamMasuk && `Masuk ${h.amano.jamMasuk}`, h.amano.jamPulang && `Pulang ${h.amano.jamPulang}`]
+                        .filter(Boolean)
+                        .join(", ") + (h.amano.catatan ? ` (${h.amano.catatan})` : "")
+                    : ""}
+                </td>
+                <td className="px-2 py-1 text-right">{h.H || (kosong ? "" : 0)}</td>
+                <td className={`px-2 py-1 text-right ${h.diedit ? "font-bold text-purple-700" : ""}`}>
+                  {h.L || (kosong ? "" : 0)}
+                </td>
+                <td className="px-2 py-1">{kosong ? "Tidak ada data presensi" : ket.join(" · ")}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function Riwayat({ riwayat, onHapus, pekerjaDB = [], pengaturan }) {
   const { konfirmasi, toast, info } = useFeedback();
   const [dipilih, setDipilih] = useState(null);
+  const [pekerjaBuka, setPekerjaBuka] = useState(null);
   const [tampil, setTampil] = useState("periode"); // periode | tren
 
   if (riwayat.length === 0) {
@@ -128,7 +204,10 @@ export default function Riwayat({ riwayat, onHapus, pekerjaDB = [], pengaturan }
                     <td className="px-4 py-2 text-right font-semibold">{formatRupiah(r.total)}</td>
                     <td className="px-4 py-2 text-center space-x-3 whitespace-nowrap">
                       <button
-                        onClick={() => setDipilih(dipilih === r.id ? null : r.id)}
+                        onClick={() => {
+                          setDipilih(dipilih === r.id ? null : r.id);
+                          setPekerjaBuka(null);
+                        }}
                         className="text-indigo-600 hover:text-indigo-900 font-semibold"
                       >
                         {dipilih === r.id ? "Tutup" : "Detail"}
@@ -177,7 +256,8 @@ export default function Riwayat({ riwayat, onHapus, pekerjaDB = [], pengaturan }
 
           {detail && (
             <div className="border-t p-4 bg-gray-50">
-              <h3 className="font-bold text-gray-800 mb-2">Detail {detail.periode}</h3>
+              <h3 className="font-bold text-gray-800">Detail {detail.periode}</h3>
+              <p className="mb-2 text-xs text-gray-500">Klik nama pekerja untuk melihat rincian per tanggal.</p>
               <table className="min-w-full text-sm bg-white border">
                 <thead className="bg-gray-100 text-xs text-gray-600">
                   <tr>
@@ -192,22 +272,39 @@ export default function Riwayat({ riwayat, onHapus, pekerjaDB = [], pengaturan }
                 </thead>
                 <tbody className="divide-y">
                   {detail.pekerja.map((p) => (
-                    <tr key={p.nama}>
-                      <td className="px-3 py-1.5">{p.nama}</td>
-                      <td className="px-3 py-1.5">{p.unit}</td>
-                      <td className="px-3 py-1.5 text-right">{p.H}</td>
-                      <td className="px-3 py-1.5 text-right">{p.L}</td>
-                      <td className="px-3 py-1.5 text-right">{p.UM}</td>
-                      <td className="px-3 py-1.5 text-right">{formatRupiah(p.jumlah)}</td>
-                      <td className="px-3 py-1.5 text-center">
-                        <button
-                          onClick={() => cetakSlip(konfirmasi, detail, pekerjaDB, pengaturan, p.nama)}
-                          className="text-emerald-700 hover:text-emerald-900 font-semibold text-xs"
-                        >
-                          Download
-                        </button>
-                      </td>
-                    </tr>
+                    <Fragment key={p.nama}>
+                      <tr className={pekerjaBuka === p.nama ? "bg-blue-50" : ""}>
+                        <td className="px-3 py-1.5">
+                          <button
+                            onClick={() => setPekerjaBuka(pekerjaBuka === p.nama ? null : p.nama)}
+                            className="text-left font-medium text-indigo-700 hover:text-indigo-900"
+                            title="Lihat rincian per tanggal"
+                          >
+                            {pekerjaBuka === p.nama ? "▾" : "▸"} {p.nama}
+                          </button>
+                        </td>
+                        <td className="px-3 py-1.5">{p.unit}</td>
+                        <td className="px-3 py-1.5 text-right">{p.H}</td>
+                        <td className="px-3 py-1.5 text-right">{p.L}</td>
+                        <td className="px-3 py-1.5 text-right">{p.UM}</td>
+                        <td className="px-3 py-1.5 text-right">{formatRupiah(p.jumlah)}</td>
+                        <td className="px-3 py-1.5 text-center">
+                          <button
+                            onClick={() => cetakSlip(konfirmasi, detail, pekerjaDB, pengaturan, p.nama)}
+                            className="text-emerald-700 hover:text-emerald-900 font-semibold text-xs"
+                          >
+                            Download
+                          </button>
+                        </td>
+                      </tr>
+                      {pekerjaBuka === p.nama && (
+                        <tr>
+                          <td colSpan={7} className="bg-gray-50 px-3 py-2">
+                            <RincianHarian entri={detail} nama={p.nama} />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>

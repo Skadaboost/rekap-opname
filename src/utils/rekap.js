@@ -176,6 +176,14 @@ export const STATUS = {
   KARTU_AMANO: "kartuAmano",
 };
 
+export const LABEL_STATUS = {
+  [STATUS.TANPA_PULANG]: "Tidak ada scan pulang",
+  [STATUS.TANPA_MASUK]: "Tidak ada scan masuk",
+  [STATUS.TANPA_SCAN]: "Tidak ada scan masuk & pulang",
+  [STATUS.SHIFT_MALAM]: "Shift malam: lembur diisi manual",
+  [STATUS.KARTU_AMANO]: "Dilengkapi dari kartu Amano",
+};
+
 // Status asli hasil baca PDF (sebelum dilengkapi kartu Amano).
 export const statusAsal = (hari) =>
   hari?.statusPdf !== undefined ? hari.statusPdf : hari?.status || "";
@@ -479,8 +487,33 @@ export const applyAmano = (
   // Nilai hasil sumber absensi (PDF + kartu) menjadi acuan "asli" untuk tanda edit.
   hari.asli = { H: hari.H, L: hari.L };
   hari.diedit = false;
+  if (lama.alasanBA) hari.alasanBA = lama.alasanBA;
+  if (lama.dibuatBA) hari.dibuatBA = true;
 
   return { ...pekerja, tglBermasalah, absen: { ...pekerja.absen, [tanggal]: hari } };
+};
+
+// Tandai hari yang sudah dibuatkan Berita Acara beserta alasannya, agar ikut
+// tersimpan di Riwayat. tanggalItems: [{ tanggal, alasan }]
+export const terapkanAlasanBA = (absen, tanggalItems) => {
+  const hasil = { ...absen };
+  tanggalItems.forEach(({ tanggal, alasan }) => {
+    const hari = { ...(hasil[tanggal] || { H: 0, L: 0 }) };
+    const teks = String(alasan || "").trim();
+    if (teks) hari.alasanBA = teks;
+    else delete hari.alasanBA;
+    hari.dibuatBA = true;
+    hasil[tanggal] = hari;
+  });
+  return hasil;
+};
+
+// items: [{ nama, tanggalItems }] (hasil jendela Berita Acara)
+export const simpanAlasanBA = (rekapData, items) => {
+  const perNama = new Map(items.map((it) => [it.nama, it.tanggalItems]));
+  return rekapData.map((p) =>
+    perNama.has(p.nama) ? { ...p, absen: terapkanAlasanBA(p.absen, perNama.get(p.nama)) } : p,
+  );
 };
 
 export const getHakUM = (pekerjaDB, nama) =>

@@ -2,27 +2,59 @@
 import { hitungGajiSemua } from "./gaji.js";
 import { findPekerja } from "./pekerja.js";
 import { labelPeriode } from "./sesi.js";
+import { terapkanAlasanBA } from "./rekap.js";
 
 export const RIWAYAT_KEY = "riwayatRekap";
 export const MAKS_RIWAYAT = 52;
 
-// Absen harian versi ringkas: hanya hari yang ada isinya, dan hanya data yang
-// dipakai Excel (H, L, tanda edit manual, kartu Amano).
+// Absen harian versi ringkas: hanya hari yang ada isinya. Disimpan: H/L, jam
+// scan aplikasi (PDF), status absen, tanda edit manual, kartu Amano, dan
+// alasan Berita Acara.
 const ringkasAbsen = (absen = {}, tanggalList) => {
   const hasil = {};
   tanggalList.forEach((tgl) => {
     const h = absen[tgl];
-    if (!h || (!h.H && !h.L && !h.diedit && !h.amano)) return;
+    if (!h || (!h.H && !h.L && !h.diedit && !h.amano && !h.status && !h.dibuatBA)) return;
     const r = { H: Number(h.H) || 0, L: Number(h.L) || 0 };
+    if (h.jamMasuk) r.jamMasuk = h.jamMasuk;
+    if (h.jamPulang) r.jamPulang = h.jamPulang;
+    if (h.status) r.status = h.status;
+    if (h.statusPdf !== undefined) r.statusPdf = h.statusPdf;
     if (h.diedit && h.asli) {
       r.diedit = true;
       r.asli = { H: h.asli.H, L: h.asli.L };
     }
     if (h.amano) r.amano = { ...h.amano };
+    if (h.dibuatBA) r.dibuatBA = true;
+    if (h.alasanBA) r.alasanBA = h.alasanBA;
     hasil[tgl] = r;
   });
   return hasil;
 };
+
+// Rincian harian satu pekerja di riwayat. null = riwayat lama (belum menyimpan
+// absen harian). lengkap = jam scan & status ikut tersimpan.
+export const rincianHarianRiwayat = (entri, nama) => {
+  if (!Array.isArray(entri?.tanggalList)) return null;
+  const p = entri.pekerja.find((x) => x.nama === nama);
+  if (!p?.absen) return null;
+  const hari = entri.tanggalList.map((tanggal) => ({ tanggal, ...(p.absen[tanggal] || { H: 0, L: 0 }) }));
+  return { hari, lengkap: hari.some((h) => h.status !== undefined) };
+};
+
+// Catat alasan Berita Acara yang dicetak setelah periode masuk Riwayat.
+export const catatAlasanBARiwayat = (list, id, items) =>
+  list.map((r) =>
+    r.id !== id
+      ? r
+      : {
+          ...r,
+          pekerja: r.pekerja.map((p) => {
+            const it = items.find((x) => x.nama === p.nama);
+            return it && p.absen ? { ...p, absen: terapkanAlasanBA(p.absen, it.tanggalItems) } : p;
+          }),
+        },
+  );
 
 export const buatEntriRiwayat = (tanggalList, rekapData, pekerjaDB, pengaturan, now = new Date()) => {
   const daftar = hitungGajiSemua(rekapData, pekerjaDB, tanggalList, pengaturan);

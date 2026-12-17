@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { generateBeritaAcara, generateBeritaAcaraMassal } from "../utils/exportDoc";
 import { findPekerja, getUnitKerja } from "../utils/pekerja";
 import {
+  LABEL_STATUS,
   STATUS,
   applyAmano,
   applyEdit,
@@ -17,14 +18,6 @@ import ModalBeritaAcara from "./ModalBeritaAcara";
 import ModalKartuAmano from "./ModalKartuAmano";
 import ModalPekerjaBaru from "./ModalPekerjaBaru";
 import ModalPreviewRekap from "./ModalPreviewRekap";
-
-const LABEL_STATUS = {
-  [STATUS.TANPA_PULANG]: "Tidak ada scan pulang",
-  [STATUS.TANPA_MASUK]: "Tidak ada scan masuk",
-  [STATUS.TANPA_SCAN]: "Tidak ada scan masuk & pulang",
-  [STATUS.SHIFT_MALAM]: "Shift malam: lembur diisi manual",
-  [STATUS.KARTU_AMANO]: "Dilengkapi dari kartu Amano",
-};
 
 const infoHari = (hari, tgl, jenis) => {
   const baris = [`${namaHari(tgl)}, ${tgl}${jenis ? ` (${jenis})` : ""}`];
@@ -103,6 +96,7 @@ export default function DataGrid({
   onReset,
   onSimpanPekerja,
   onExported,
+  onBeritaAcara,
 }) {
   const { tanggalList, rekapData } = sesi;
   const { konfirmasi, info, toast } = useFeedback();
@@ -217,7 +211,8 @@ export default function DataGrid({
       generateBeritaAcaraMassal(items, periode, pengaturan, opsi);
     }
     setModal(null);
-    toast("Berita Acara dibuat.");
+    onBeritaAcara?.(items);
+    toast("Berita Acara dibuat. Alasannya ikut tersimpan ke Riwayat.");
   };
 
   // --- Yang perlu diperiksa sebelum export ---

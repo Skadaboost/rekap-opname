@@ -54,6 +54,10 @@ tampil sebagai kartu per pekerja.
      di-download ulang (tombol "Excel"), sama persis dengan saat export, karena
      absen harian ikut disimpan. Riwayat yang tersimpan sebelum fitur ini hanya
      berisi total, jadi Excel-nya dibuat dengan upload ulang PDF-nya.
+     Di "Detail", klik nama pekerja untuk melihat **rincian per tanggal**: jam
+     masuk/pulang hasil scan, status absen, kartu Amano, edit manual (beserta
+     nilai semula), dan alasan Berita Acara. Alasan BA yang dicetak setelah
+     export langsung ikut tercatat di Riwayat periode itu.
 6. **Backup**. Di tab Pengaturan, "Download Backup" menyimpan master pekerja,
    pengaturan, dan riwayat dalam satu file. File backup lama (hanya master) tetap bisa di-restore.
 

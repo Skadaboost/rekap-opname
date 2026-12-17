@@ -6,10 +6,11 @@ import Pengaturan from "./components/Pengaturan";
 import Riwayat from "./components/Riwayat";
 import { FORM_PEKERJA_KOSONG, loadPekerjaDB, savePekerjaDB } from "./utils/pekerja";
 import { loadPengaturan, savePengaturan } from "./utils/pengaturan";
-import { buildRekap } from "./utils/rekap";
+import { buildRekap, simpanAlasanBA } from "./utils/rekap";
 import { labelPeriode, loadSesi, saveSesi } from "./utils/sesi";
 import {
   buatEntriRiwayat,
+  catatAlasanBARiwayat,
   loadRiwayat,
   saveRiwayat,
   upsertRiwayat,
@@ -85,6 +86,14 @@ function App() {
       ),
     );
     setSesi((s) => ({ ...s, diexport: true }));
+  };
+
+  // Alasan Berita Acara disimpan ke rekap aktif (tanpa membatalkan status
+  // "sudah di-export"), dan langsung ke Riwayat bila periode ini sudah ada.
+  const handleBeritaAcara = (items) => {
+    setSesi((s) => ({ ...s, rekapData: simpanAlasanBA(s.rekapData, items) }));
+    const id = `${sesi.tanggalList[0]}_${sesi.tanggalList[sesi.tanggalList.length - 1]}`;
+    if (riwayat.some((r) => r.id === id)) updateRiwayat(catatAlasanBARiwayat(riwayat, id, items));
   };
 
   // Simpan beberapa pekerja sekaligus (dari jendela "Lengkapi Data Pekerja"):
@@ -189,6 +198,7 @@ function App() {
               onReset={handleReset}
               onSimpanPekerja={handleSimpanPekerja}
               onExported={handleExported}
+              onBeritaAcara={handleBeritaAcara}
             />
           ))}
         {tab === "master" && <MasterPekerja pekerjaList={pekerjaDB} onChange={updatePekerjaDB} />}
