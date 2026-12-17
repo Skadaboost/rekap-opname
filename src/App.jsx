@@ -48,9 +48,23 @@ function App() {
 
   const updatePengaturan = (data) => setPengaturan(savePengaturan(data));
 
+  // Simpan ke browser dulu; bila gagal (penyimpanan penuh), state tidak diubah
+  // agar tampilan tidak menunjukkan riwayat yang sebenarnya tidak tersimpan.
   const updateRiwayat = (list) => {
+    try {
+      saveRiwayat(list);
+    } catch (error) {
+      console.error(error);
+      info({
+        judul: "Riwayat gagal disimpan",
+        pesan:
+          "Penyimpanan browser penuh atau tidak bisa dipakai, jadi perubahan Riwayat tidak tersimpan.\n\n" +
+          "Download Backup di tab Pengaturan, lalu hapus beberapa periode Riwayat yang lama dan coba lagi.",
+      });
+      return false;
+    }
     setRiwayat(list);
-    saveRiwayat(list);
+    return true;
   };
 
   // --- Rekap ---
@@ -68,6 +82,7 @@ function App() {
         rekapData: typeof ubah === "function" ? ubah(s.rekapData) : ubah,
         diubah: new Date().toISOString(),
         diexport: false,
+        diriwayat: false,
       })),
     [],
   );
@@ -76,9 +91,10 @@ function App() {
     if (
       sesi?.rekapData?.length > 0 &&
       !sesi.diexport &&
+      !sesi.diriwayat &&
       !(await konfirmasi({
         judul: "Tutup rekap ini?",
-        pesan: `Rekap periode ${labelPeriode(sesi.tanggalList)} belum di-export ke Excel sejak terakhir diubah. Perubahan (kartu Amano, edit manual) akan hilang.`,
+        pesan: `Rekap periode ${labelPeriode(sesi.tanggalList)} belum disimpan ke Riwayat (atau di-export ke Excel) sejak terakhir diubah. Perubahan (kartu Amano, edit manual) akan hilang.`,
         ok: "Tutup & Buang",
         bahaya: true,
       }))
@@ -88,14 +104,19 @@ function App() {
     setSesi(null);
   };
 
+  // Simpan rekap aktif ke Riwayat (periode yang sama ditimpa).
+  // Hasil: "baru" / "diperbarui", atau null bila gagal disimpan.
+  const simpanKeRiwayat = () => {
+    const entri = buatEntriRiwayat(sesi.tanggalList, sesi.rekapData, pekerjaDB, pengaturan);
+    const sudahAda = riwayat.some((r) => r.id === entri.id);
+    if (!updateRiwayat(upsertRiwayat(riwayat, entri))) return null;
+    setSesi((s) => ({ ...s, diriwayat: true }));
+    return sudahAda ? "diperbarui" : "baru";
+  };
+
   const handleExported = () => {
-    updateRiwayat(
-      upsertRiwayat(
-        riwayat,
-        buatEntriRiwayat(sesi.tanggalList, sesi.rekapData, pekerjaDB, pengaturan),
-      ),
-    );
     setSesi((s) => ({ ...s, diexport: true }));
+    return simpanKeRiwayat();
   };
 
   // Alasan Berita Acara disimpan ke rekap aktif (tanpa membatalkan status
@@ -208,6 +229,7 @@ function App() {
               onReset={handleReset}
               onSimpanPekerja={handleSimpanPekerja}
               onExported={handleExported}
+              onSimpanRiwayat={simpanKeRiwayat}
               onBeritaAcara={handleBeritaAcara}
             />
           ))}

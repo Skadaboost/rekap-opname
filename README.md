@@ -47,7 +47,10 @@ tampil sebagai kartu per pekerja.
      menampilkan **Preview Rekap Upah** dulu: upah per pekerja dikelompokkan
      per unit, lengkap dengan subtotal, total, terbilang, dan daftar hal yang
      perlu diperiksa. File baru dibuat setelah dikonfirmasi dari preview. Setiap export juga disimpan ke
-     **Riwayat Rekap** (ringkasan per periode dan tren lembur). Dari Riwayat,
+     **Riwayat Rekap** (ringkasan per periode dan tren lembur). Untuk menyimpan ke Riwayat tanpa
+     membuat file Excel, pakai tombol **Simpan ke Riwayat**; menyimpan ulang periode yang sama
+     memperbarui riwayatnya. Bila penyimpanan browser penuh, muncul pesan agar membuat backup lalu
+     menghapus periode lama. Dari Riwayat,
      slip gaji periode lama bisa di-download lagi (semua pekerja lewat tombol
      "Slip Gaji", atau per pekerja dari "Detail") memakai tarif dan rekening
      yang tersimpan saat export. File **Excel** periode itu juga bisa
