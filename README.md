@@ -96,6 +96,11 @@ Semua data tersimpan di browser (`localStorage`), jadi **rutin lakukan backup**.
 - Jam masuk ≥ *batas shift malam* (default 15.00) ditandai **kuning**: lembur
   shift malam diisi manual.
 - Mengisi H = 0 otomatis mengosongkan lembur & uang makan hari itu.
+- Hari kerja (H) dihitung dari jam efektif (jam kerja 08.00–16.00, istirahat
+  12.00–13.00 tidak dihitung): ≥ 7 jam = 1, 4 sampai kurang dari 7 jam = 0,5,
+  kurang dari 4 jam = 0. Masuk sampai 08.00 + *toleransi terlambat* (default
+  60 menit) dianggap 08.00. Hari dengan scan tidak lengkap, shift malam, atau
+  pulang lewat tengah malam tetap H = 1. Nilai H tetap bisa diubah manual.
 - Peringatan lembur berlebih: lembur > *batas harian* (default 6 jam) selama
   *N hari kerja berturut-turut* (default 3). Hari tidak masuk tidak memutus
   hitungan.

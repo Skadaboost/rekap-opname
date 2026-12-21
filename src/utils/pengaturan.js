@@ -15,6 +15,9 @@ export const DEFAULT_PENGATURAN = {
   // Jam (0-23). Jika jam masuk >= jam ini, pekerja dianggap shift malam:
   // lembur tidak dihitung otomatis dan hari tersebut ditandai "perlu dicek".
   batasShiftMalam: 15,
+  // Menit. Masuk sampai 08:00 + toleransi dianggap tepat waktu saat menghitung
+  // jam efektif (H): >= 7 jam = 1, >= 4 jam = 0,5, kurang dari 4 jam = 0.
+  toleransiTerlambat: 60,
   // Daftar tanggal libur nasional/proyek (dd-mm-yyyy, pisahkan dengan koma).
   // Hari Minggu otomatis ditandai.
   hariLibur: "",
@@ -43,6 +46,7 @@ const NUMBER_FIELDS = [
   "nominalUM",
   "batasScanMasuk",
   "batasShiftMalam",
+  "toleransiTerlambat",
   "batasLemburHarian",
   "batasHariBeruntun",
   "hariKerjaSeminggu",

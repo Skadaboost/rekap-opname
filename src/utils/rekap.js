@@ -158,6 +158,46 @@ export const hitungLembur = (
   return { L, perluCek: false };
 };
 
+// Hari kerja (H) dari jam efektif. Jam kerja reguler 08:00-16:00 dengan
+// istirahat 12:00-13:00 (7 jam efektif). >= 7 jam = 1, >= 4 jam = 0,5,
+// kurang dari 4 jam = 0. Masuk sampai 08:00 + toleransi dianggap 08:00.
+// Jam pulang menit :55-:59 dibulatkan ke jam berikutnya (sama dengan lembur).
+const MULAI_KERJA = 8 * 60;
+const SELESAI_KERJA = 16 * 60;
+const MULAI_ISTIRAHAT = 12 * 60;
+const SELESAI_ISTIRAHAT = 13 * 60;
+export const JAM_EFEKTIF_PENUH = 7 * 60;
+export const JAM_EFEKTIF_SETENGAH = 4 * 60;
+
+// Menit kerja efektif, atau null jika tidak bisa dihitung otomatis
+// (scan tidak lengkap, shift malam, atau pulang lewat tengah malam).
+export const hitungJamEfektif = (jamMasuk, jamPulang, pengaturan = DEFAULT_PENGATURAN) => {
+  const masuk = parseJam(jamMasuk);
+  const pulang = parseJam(jamPulang);
+  if (!masuk || !pulang) return null;
+  if (masuk.jam >= pengaturan.batasShiftMalam) return null;
+  const mMasuk = masuk.jam * 60 + masuk.menit;
+  let mPulang = pulang.jam * 60 + pulang.menit;
+  if (pulang.menit >= 55) mPulang = (pulang.jam + 1) * 60;
+  if (mPulang < mMasuk) return null; // lewat tengah malam = sudah penuh
+  const toleransi = Number(pengaturan.toleransiTerlambat) || 0;
+  const mulai = mMasuk <= MULAI_KERJA + toleransi ? MULAI_KERJA : mMasuk;
+  const selesai = Math.min(mPulang, SELESAI_KERJA);
+  if (selesai <= mulai) return 0;
+  const istirahat = Math.max(
+    0,
+    Math.min(selesai, SELESAI_ISTIRAHAT) - Math.max(mulai, MULAI_ISTIRAHAT),
+  );
+  return selesai - mulai - istirahat;
+};
+
+export const hitungHariKerja = (jamMasuk, jamPulang, pengaturan = DEFAULT_PENGATURAN) => {
+  const efektif = hitungJamEfektif(jamMasuk, jamPulang, pengaturan);
+  if (efektif === null || efektif >= JAM_EFEKTIF_PENUH) return 1;
+  if (efektif >= JAM_EFEKTIF_SETENGAH) return 0.5;
+  return 0;
+};
+
 export const hitungUM = (L, hakUM) => {
   if (!hakUM) return 0;
   if (L >= 12) return 3;
@@ -285,7 +325,8 @@ export const buildRekap = (tokens, pengaturan = DEFAULT_PENGATURAN) => {
       ) {
         tglBermasalah.push(tanggal);
       }
-      absen[tanggal] = { H: 1, L, jamMasuk, jamPulang, status };
+      const H = hitungHariKerja(jamMasuk, jamPulang, pengaturan);
+      absen[tanggal] = { H, L: H === 0 ? 0 : L, jamMasuk, jamPulang, status };
     }
 
     return { nama, absen, tglBermasalah: sortTanggal(tglBermasalah) };
@@ -461,7 +502,7 @@ export const applyAmano = (
     // Hapus data kartu: kembali ke hasil PDF.
     const { L, perluCek } = hitungLembur(pdfMasuk, pdfPulang, pengaturan.batasShiftMalam);
     hari = {
-      H: statusPdf ? 1 : 0,
+      H: statusPdf ? hitungHariKerja(pdfMasuk, pdfPulang, pengaturan) : 0,
       L: statusPdf && !perluCek ? L : 0,
       jamMasuk: pdfMasuk,
       jamPulang: pdfPulang,
@@ -473,7 +514,7 @@ export const applyAmano = (
     const efPulang = pdfPulang || kartuPulang;
     const { L, perluCek } = hitungLembur(efMasuk, efPulang, pengaturan.batasShiftMalam);
     hari = {
-      H: 1,
+      H: hitungHariKerja(efMasuk, efPulang, pengaturan),
       L,
       jamMasuk: pdfMasuk,
       jamPulang: pdfPulang,

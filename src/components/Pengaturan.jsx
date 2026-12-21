@@ -29,6 +29,12 @@ const GRUP = [
         max: 23,
       },
       {
+        key: "toleransiTerlambat",
+        label: "Toleransi terlambat masuk (menit). Masuk sampai 08.00 + toleransi dianggap 08.00",
+        type: "number",
+        max: 240,
+      },
+      {
         key: "batasLemburHarian",
         label: "Peringatan jika lembur lebih dari ... jam/hari",
         type: "number",
