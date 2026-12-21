@@ -178,6 +178,12 @@ export const buildWorkbook = (
           cell.note =
             `Dari kartu Amano: masuk ${hari.amano.jamMasuk || "-"}, pulang ${hari.amano.jamPulang || "-"}` +
             (hari.amano.catatan ? ` (${hari.amano.catatan})` : "");
+        } else if (field === "H" && hari?.status && nilai < 1) {
+          cell.note =
+            `${nilai ? "Setengah hari" : "Tidak dihitung hadir"} (jam efektif ` +
+            `${nilai ? "4 sampai kurang dari 7 jam" : "kurang dari 4 jam"}): ` +
+            `masuk ${hari.jamMasuk || "-"}, pulang ${hari.jamPulang || "-"}`;
+          if (kolomLibur[k]) cell.fill = FILL_LIBUR;
         } else if (kolomLibur[k]) {
           cell.fill = FILL_LIBUR;
         }

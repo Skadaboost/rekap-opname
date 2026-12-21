@@ -17,6 +17,8 @@ export const infoHari = (hari, tgl, jenis) => {
   else {
     baris.push(`Masuk ${hari.jamMasuk || "-"}`, `Pulang ${hari.jamPulang || "-"}`);
     if (LABEL_STATUS[hari.status]) baris.push(LABEL_STATUS[hari.status]);
+    if (hari.H === 0.5 && !hari.diedit) baris.push("Setengah hari (jam efektif 4 sampai kurang dari 7 jam)");
+    if (hari.H === 0 && !hari.diedit) baris.push("Tidak dihitung hadir (jam efektif kurang dari 4 jam)");
     if (hari.amano) {
       baris.push(
         `Kartu Amano: masuk ${hari.amano.jamMasuk || "-"}, pulang ${hari.amano.jamPulang || "-"}` +
